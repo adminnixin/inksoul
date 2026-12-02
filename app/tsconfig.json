@@ -1,0 +1,142 @@
+{
+  // 类型检查专用（tsc --noEmit）——不产出任何文件；运行时仍由 node 直接 strip-types + esbuild bundle。
+  // store 深模块已分包 @internal/store（cutover 2026-08-14，类型检查在库仓）；本仓 include = app 层逐批迁入名单；
+  // 其余 src/ 暂不检（增量推进，别一次铺满全仓引爆历史错误）。
+  "compilerOptions": {
+    "resolveJsonModule": true,
+    "strict": true,
+    "noEmit": true,
+
+    // Node 24 默认 strip-types 跑 .ts；本仓约定 import 写 .ts 扩展名（见 app.js / test/*.mjs）。
+    // module:preserve + bundler 解析 + allowImportingTsExtensions 才能让 tsc 认 "./x.ts" 这种 specifier。
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "target": "es2022",
+    "lib": ["es2022", "dom", "dom.iterable"],
+
+    // store 边界会 import 到仓里未类型化的 .js（../ora.js / ../session.js / ../storage.js）：
+    // allowJs 让它们能被解析，checkJs:false 让它们不报错（松边界，类型按推断/any 走）。
+    "allowJs": true,
+    "checkJs": false,
+    "skipLibCheck": true,
+
+    // verbatimModuleSyntax：强制 type-only import 写 `import type`，否则 node strip-types 会把
+    // 纯类型 import 当运行时 import 留下 → 运行时「does not provide an export」。是 node 兼容的硬约束。
+    "verbatimModuleSyntax": true,
+
+    // 不拉 @types/node（没装）；只认上面 lib。
+    "types": [],
+    "forceConsistentCasingInFileNames": true
+  },
+  // include = 受 tsc 检查的显式准入名单（不是「全 src/」）。store 深模块 + 逐批迁入的叶子。
+  // 加新文件进来 = 把它纳入硬门：从此它的类型契约被持续验证（见 ai-docs/20260619-ts-migration.md）。
+  // batch 1（v294，2026-06-19）：11 个纯·已测·低耦合叶子（无 DOM 副作用 / 无领域写）。
+  // batch 2（v295，2026-06-19）：AppContext seam（组合根装配契约）+ 首批 initX 消费方入门。
+  // batch 3（v296，2026-06-19）：app 层基础叶子（surfaces/signals/sheets/anchored-popup/session-name）
+  //   + color-panel 消费方（带 ui/color-wheel·color-model 级联）。
+  // batch 4（v297，2026-06-19）：session-state + editor-state hub（解锁多数消费方闭包；EditorRuntimeState 收紧）。
+  // batch 11（v304，2026-06-19）：最后一簇 AppContext 消费方 → consumer rollout 完成。
+  // batch 12（v305，2026-06-19）：非 ctx 消费方簇（brush-rack keystone + brush-io/current-brush/
+  //   dial-controls/pwa-shell/dev-console/save-status）+ 新 brush-types（brush 形状单一真源）。
+  // batch 13（v306，2026-06-19）：引擎接缝 .js→.ts 大批转换（doc/board/input 手感核心 + edit-mode/
+  //   history/pixel-edit/session/ora）+ gallery UI 簇灭 any。引擎类型从 inferred-any 收成真类型，
+  //   级联到消费方的 boundary mismatch 用 cast 收口（行为零变更，388 测试守门）。
+  // batch 14（v308，2026-06-19）：二级引擎 .js→.ts（brush/liquify/filter-brush/stroke-smoother/
+  //   stroke-input-smooth/lasso/selection/layer-composite/floating-transform/resample/bitmap）。
+  //   selection.ts 真类型 → doc.ts 弃本地 SelectionLike 镜像直接 import Selection。
+  // batch 15（v312，2026-06-20）：支持/功能叶 .js→.ts（filters/storage/config/crypto-*/brushes/
+  //   exporters/zip/sevenzip/cloud-thumbs*/enc-thumbs/reference/palette/psd/smooth-config/panel-state）。
+  //   剩 app-store.js（红线门面）+ app.js（god-file 根）+ version.js（构建 sed 路径，保 .js）。
+  "include": [
+    "src/app.ts",
+    "src/app-store.ts",
+    "src/ui/brush-size.ts",
+    "src/ui/left-dial.ts",
+    "src/plugins/index.ts",
+    "src/plugins/hsb.ts",
+    "src/plugins/color-balance.ts",
+    "src/plugins/curves.ts",
+    "src/plugins/sharpen-blur.ts",
+    "src/plugins/liquify.ts",
+    "src/plugins/stylize-filters.ts",
+    "src/version.ts",
+    "src/brushes.ts",
+    "src/config.ts",
+    "src/crypto-state.ts",
+    "src/enc-thumbs.ts",
+    "src/exporters.ts",
+    "src/filters.ts",
+    "src/palette.ts",
+    "src/panel-state.ts",
+    "src/reference.ts",
+    "src/sevenzip.ts",
+    "src/smooth-config.ts",
+    "src/storage.ts",
+    "src/brush.ts",
+    "src/plugins/liquify-engine.ts",
+    "src/filter-brush.ts",
+    "src/stroke-input-smooth.ts",
+    "src/lasso.ts",
+    "src/floating-transform.ts",
+    "src/bitmap.ts",
+    "src/board.ts",
+    "src/input.ts",
+    "src/edit-mode.ts",
+    "src/session.ts",
+    "src/ui/rack-sheet.ts",
+    "src/brush-types.ts",
+    "src/brush-rack-controller.ts",
+    "src/brush-io.ts",
+    "src/dial-controls.ts",
+    "src/pwa-shell.ts",
+    "src/dev-console.ts",
+    "src/save-status.ts",
+    "src/app-context.ts",
+    "src/session-state.ts",
+    "src/timelapse-session.ts",
+    "src/timelapse-ui.ts",
+    "src/layers-panel.ts",
+    "src/toolbar.ts",
+    "src/transient-panels.ts",
+    "src/selection-ops.ts",
+    "src/filters-adjust.ts",
+    "src/import-image.ts",
+    "src/settings-menu.ts",
+    "src/doc-ops.ts",
+    "src/smooth-dev-panel.ts",
+    "src/export-import-menu.ts",
+    "src/topbar-menu.ts",
+    "src/blender-sync.ts",
+    "src/side-windows.ts",
+    "src/boot.ts",
+    "src/surfaces.ts",
+    "src/signals.ts",
+    "src/session-name.ts",
+    "src/anchored-popup.ts",
+    "src/sheets.ts",
+    "src/color-panel.ts",
+    "src/ui/color-wheel.ts",
+    "src/ui/color-model.ts",
+    "src/els.ts",
+    "src/fullscreen-busy.ts",
+    "src/theme.ts",
+    "src/boot-snapshot.ts",
+    "src/platform-guards.ts",
+    "src/crop-geometry.ts",
+    "src/pointer-route.ts",
+    "src/registry.ts",
+    "src/editable-leaf.ts",
+    "src/engine-registry.ts",
+    "src/brush-rack-view.ts",
+    "src/pointer-gesture.ts",
+    "src/resolved-brush.ts",
+    "src/flat-coloring-oracle.ts",
+    "src/backend/**/*.ts",
+    "src/gallery/**/*.ts",
+    "src/gl/blend-glsl.ts",
+    "src/gl/gl-compositor.ts",
+    "src/gl/gl-doc-bridge.ts",
+    "src/gl/gl-board.ts",
+  ]
+}

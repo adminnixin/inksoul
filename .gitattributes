@@ -1,0 +1,17 @@
+* text=auto eol=lf
+app/vendor/7z-wasm/7zz.umd.js -text
+app/vendor/7z-wasm/License.txt -text
+app/vendor/7z-wasm/index.d.ts -text
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+*.otf binary
+*.ttf binary
+*.wasm binary
+*.tgz binary
+*.ora binary
+*.zip binary
+*.mp4 binary

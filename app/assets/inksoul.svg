@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">InkSoul 墨魂</title>
+  <rect width="64" height="64" rx="17" fill="#ede5d8"/>
+  <path d="M44 12c-7 2-18 13-23 24-3 7-6 10-11 13 8 1 16-2 21-8 5-6 9-17 13-29Z" fill="#292724"/>
+  <path d="M22 42c9-2 16-6 22-13-2 10-10 19-21 22-4 1-8 1-12 0 4-2 8-5 11-9Z" fill="#49443e"/>
+  <circle cx="48" cy="47" r="4" fill="#a55f48"/>
+</svg>

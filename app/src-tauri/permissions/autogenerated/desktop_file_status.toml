@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-desktop-file-status"
+description = "Enables the desktop_file_status command without any pre-configured scope."
+commands.allow = ["desktop_file_status"]
+
+[[permission]]
+identifier = "deny-desktop-file-status"
+description = "Denies the desktop_file_status command without any pre-configured scope."
+commands.deny = ["desktop_file_status"]

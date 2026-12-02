@@ -1,0 +1,121 @@
+// 左栏 dial（UI 深化 candidate 1 · Step 2）——size/opacity 竖滑块 + 两滑条之间的一次性取样钮 + zoom-aware size popup。
+//
+// 绑定到反应式 dial SSoT（app 的 state.toolStates / dialReactive，经 getter 读）：size/opacity/sizeMax/canDraw 都是 computed
+// （读 reactive → 自动追踪）。滑块输入写回（onSize/onOpacity = app setSize/setOpacity）。
+// popup 由组件自持（滑块拖动即闪）；外部 [ ] 键盘调粗经 handle.flashSize() 经反应式信号触发闪。
+// 2026-09-10 user「左边栏太拥挤了。不应该有那个尺按钮。笔架按钮也撤了吧」「ui 还玩消失」：笔架钮（tap=开笔架 / 长按=笔刷设置）与 ADR-0013 尺钮
+//   撤（笔架 = 再点一次当前动词；笔刷设置 = 笔架表里的编辑钮；几何 = 上下文条区尾位的几何条）；09-09 的 context smart sense 显隐撤——
+//   左栏件**永远在**，不能画时滑条只是 disabled（09-09 之前的老样子）。
+//
+// 删掉了 app.js 的：updateSidebarBrushIndicator / showSizePopup / 两个 slider input 监听 /
+//   applyToolState 的 slider-DOM-push / _sidebarBrushBtn tap-长按手势。
+
+import { createApp, defineComponent, reactive, ref, computed, watch } from "../../vendor/vue/vue.esm-browser.prod.js";
+import { VUE_RENDER } from "../vue-render.ts";   // #89：模板构建时编好（SSoT = src/vue-templates.ts），运行时零 eval
+import { sliderPosToSize, sizeToSliderPos, sliderMaxPos } from "./brush-size.ts";
+import { t } from "../i18n/index.ts";
+
+const POPUP_FRAME = 64;
+const LONGPRESS_MS = 600;
+
+export interface LeftDialOpts {
+  getSize(): number;
+  getOpacity(): number;
+  getSizeMax(): number;
+  getCanDraw(): boolean;
+  getZoom(): number;              // board.viewport.scale，popup 圆按屏 px 画
+  onSize(px: number): void;
+  onOpacity(frac: number): void;
+  // 2026-09-06 吸色搬家（ADR-0012 §6；user「先加吸色按钮吧，不要像 procreate 一样谜语人就一个方框，而是用我们的吸管……
+  //   先很没有创意的放两个滑条中间吧……我建议是一次性。按住形式容易误触碰」「仿制图章的时候就是需要变语义吧」）：
+  //   一次性取样钮——tap 进取样态，取一次自动回原工具；图标/标题随 context 变（现在 = 吸色 eyedropper；
+  //   将来克隆子工具活着时 = 定源点）。语义归宿主，本组件只画钮。
+  onPick(): void;
+  // 2026-09-06 晚 按住取样（user「侧边的 eyedropper 还是用长按吧……都算 toggle 也可以长按」）：手指按下 → Start，松手 → End；
+  //   期间用笔点画布连吸；语义（进/回哪个工具、短按当 tap）全归宿主 toolbar.pickHoldBegin/End。鼠标/笔只走 onPick（click）。
+  onPickHoldStart(): void;
+  onPickHoldEnd(): void;
+  getPicking(): boolean;           // 取样态是否活着（钮 aria-pressed）
+  getPickIcon(): string;           // sprite symbol id（context 派生）
+  getPickTitle(): string;
+}
+export interface LeftDialHandle {
+  flashSize(): void;              // 外部 [ ] 键盘调粗后闪 popup
+  unmount(): void;
+}
+
+export function mountLeftDial(el: HTMLElement, opts: LeftDialOpts): LeftDialHandle {
+  const flashSignal = ref(0);    // 外部触发 size popup 闪（[ ] 键盘）
+
+  const Comp = defineComponent({
+    setup() {
+      const size = computed(() => opts.getSize());
+      const opacity = computed(() => opts.getOpacity());
+      const sizeMax = computed(() => opts.getSizeMax());
+      const canDraw = computed(() => opts.getCanDraw());
+      const picking = computed(() => opts.getPicking());
+      const pickIcon = computed(() => opts.getPickIcon());
+      const pickTitle = computed(() => opts.getPickTitle());
+      const sizePos = computed(() => sizeToSliderPos(size.value, sizeMax.value));
+      const sizePosMax = computed(() => sliderMaxPos(sizeMax.value));
+      const opaPct = computed(() => Math.round(opacity.value * 100));
+
+      const sizeSlider = ref<HTMLInputElement | null>(null);
+      const opaSlider = ref<HTMLInputElement | null>(null);
+      const popup = reactive({ visible: false, left: 0, top: 0, dia: 8, opacity: 1, text: "" });
+      let popupTimer: ReturnType<typeof setTimeout> | null = null;
+
+      function flash(kind: "size" | "opacity") {
+        const sliderEl = kind === "size" ? sizeSlider.value : opaSlider.value;
+        if (!sliderEl) return;
+        const sidebar = sliderEl.closest(".left-sidebar");
+        const aRect = sliderEl.getBoundingClientRect();
+        const right = sidebar ? sidebar.getBoundingClientRect().right : aRect.right;
+        const px = size.value, op = opacity.value;
+        // 1:1 屏幕足迹 = 文档 px × zoom（scale=屏px/文档px）。不 clamp —— 特小笔就该是特小圆，
+        // 与画布上实际落笔 / cursor 一致；旧 Math.max(4,…) 的下限是「小到一定程度卡住」的元凶。
+        popup.dia = px * opts.getZoom();
+        popup.opacity = op;
+        popup.text = `${px | 0} px · ${Math.round(op * 100)}%`;
+        popup.left = right + 12;
+        popup.top = aRect.top + aRect.height / 2 - POPUP_FRAME / 2;
+        popup.visible = true;
+        if (popupTimer) clearTimeout(popupTimer);
+        popupTimer = setTimeout(() => { popup.visible = false; }, 1500);
+      }
+      watch(flashSignal, () => flash("size"));   // 外部 [ ] 键盘
+
+      function onSizeInput(e: Event) {
+        opts.onSize(sliderPosToSize(parseFloat((e.target as HTMLInputElement).value), sizeMax.value));
+        flash("size");
+      }
+      function onOpaInput(e: Event) {
+        opts.onOpacity(parseFloat((e.target as HTMLInputElement).value) / 100);
+        flash("opacity");
+      }
+
+      // 取样钮：手指 pointerdown/up = 按住取样（宿主判短按=tap）；之后的 click 吞掉；鼠标/笔 click = 一次性 toggle
+      let pickTouch = false;
+      let pickClickMuteUntil = 0;
+      function pickDown(e: PointerEvent) { if (e.pointerType !== "touch") return; pickTouch = true; opts.onPickHoldStart(); }
+      function pickUp() { if (!pickTouch) return; pickTouch = false; pickClickMuteUntil = performance.now() + 500; opts.onPickHoldEnd(); }
+      function pickClick() { if (performance.now() < pickClickMuteUntil) return; opts.onPick(); }
+
+      // i18n：t() 在 setup 调（§5a），模板引 L.*。
+      const L = { size: t("ld.size"), opacity: t("ld.opacity") };
+      return {
+        size, opacity, sizePos, sizePosMax, opaPct, canDraw, popup,
+        sizeSlider, opaSlider, onSizeInput, onOpaInput, L,
+        picking, pickIcon, pickTitle, pickDown, pickUp, pickClick,
+      };
+    },
+    render: VUE_RENDER.leftDial,
+  });
+
+  const app = createApp(Comp);
+  app.mount(el);
+  return {
+    flashSize() { flashSignal.value++; },
+    unmount() { app.unmount(); },
+  };
+}

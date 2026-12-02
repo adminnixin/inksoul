@@ -1,0 +1,30 @@
+{
+  "name": "InkSoul 墨魂",
+  "short_name": "InkSoul",
+  "description": "本地绘画工作室，支持笔刷、图层与 OpenRaster 工程。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f6f4ef",
+  "theme_color": "#f6f4ef",
+  "lang": "zh-CN",
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "image/openraster": [
+          ".ora"
+        ]
+      }
+    }
+  ],
+  "icons": [
+    {
+      "src": "./assets/inksoul.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

@@ -1,0 +1,200 @@
+import { BrushEngine } from "./backend/brush.ts";
+import { LassoEngine } from "./lasso.ts";
+import { FilterBrushEngine } from "./filter-brush.ts";
+import { ShapeBrushEngine } from "./shape-brush.ts";
+import { PressureProbe } from "./pressure-probe.ts";
+import { type Intent } from "./ui/interaction-lock.ts";
+import type { GestureViewport, TapRef } from "./common/pointer-gesture.ts";
+import type { PaintingView, ViewLeaf } from "./backend/workpiece/painting-view.ts";
+import type { Board } from "./board.ts";
+import type { EditMode } from "./edit-mode.ts";
+import type { History } from "./backend/workpiece/history.ts";
+import type { PaintingWorkpiece } from "./backend/workpiece/painting-workpiece.ts";
+import type { LayerTiles } from "./backend/workpiece/layer-tiles.ts";
+import type { ResolvedBrush } from "./resolved-brush.ts";
+import { StrokeSession } from "./backend/stroke-session.ts";
+import type { StrokeSessionDeps } from "./backend/stroke-session.ts";
+import { Selection } from "./backend/selection.ts";
+type Doc = PaintingView;
+interface FilterBrushState {
+    Filter: unknown;
+    params: unknown;
+}
+interface SelectionChangeEntry {
+    before?: Selection | null;
+    after?: Selection | null;
+}
+interface PointerRec {
+    pointerType: string;
+    role: string | null;
+    x: number;
+    y: number;
+    startX?: number;
+    startY?: number;
+    smX?: number;
+    smY?: number;
+    downTime?: number;
+    lastUpdateTs?: number;
+    longPressTimer?: ReturnType<typeof setTimeout> | null;
+    lastRawX?: number;
+    lastRawY?: number;
+    lastP?: number | null;
+    smP?: number;
+    lastEventTs?: number;
+    rawSX?: number;
+    rawSY?: number;
+    stabX?: number;
+    stabY?: number;
+    rawToEngine?: boolean;
+    _deferGroupWarn?: boolean;
+    _deferHiddenWarn?: boolean;
+    _lastX?: number;
+    _lastY?: number;
+    _lassoMode?: string;
+    _lassoStartDocX?: number;
+    _lassoStartDocY?: number;
+}
+interface GestureTap {
+    startTime: number;
+    firstDownTime: number;
+    isTap: boolean;
+    maxCount: number;
+    startPositions: Record<string, {
+        x: number;
+        y: number;
+    }>;
+}
+interface InputOpts {
+    getTool?: () => string;
+    editMode?: EditMode | null;
+    getResolvedBrush?: () => ResolvedBrush | null;
+    getFilterBrushState?: () => FilterBrushState | null;
+    getLongPressPickEnabled?: () => boolean;
+    getSingleFingerDraw?: () => boolean;
+    onPenFirstSeen?: () => void;
+    getPickMode?: () => string;
+    onColorSampled?: (hex: string) => void;
+    status?: (msg: string) => void;
+    history?: History | null;
+    wp2?: PaintingWorkpiece | null;
+    layerTiles?: LayerTiles | null;
+    isContentReplacing?: () => boolean;
+}
+interface KeyboardShortcut {
+    combo: string;
+    desc: string;
+    category: string;
+    when?: (i: InputController) => boolean;
+    run: (i: InputController) => void;
+    /** 修改锁（2026-11-09）：这条快捷键做的是哪个**操作**（= 写令牌的标签，src/edit-lock-table.ts 的键）。表里列为「看法」的，这幅画锁着也收。
+     *  函数形 = 现算（撤销 / 重做：看要翻的是哪一步）。没写 = 按 category 的老规矩（编辑 / 套索类锁着不收）。 */
+    op?: string | ((i: InputController) => string | undefined);
+    /** 这条快捷键其实是另一种意图（复制 = 读）：按那个意图问交互锁，不按快捷键的类。 */
+    intent?: Intent;
+}
+export declare const KEYBOARD_SHORTCUTS: KeyboardShortcut[];
+export declare class InputController {
+    board: Board;
+    doc: Doc;
+    canvas: HTMLCanvasElement;
+    brush: BrushEngine;
+    lasso: LassoEngine;
+    filterBrush: FilterBrushEngine;
+    shapeBrush: ShapeBrushEngine;
+    getTool: () => string;
+    editMode: EditMode | null;
+    getResolvedBrush: () => ResolvedBrush | null;
+    getFilterBrushState: () => FilterBrushState | null;
+    getLongPressPickEnabled: () => boolean;
+    getSingleFingerDraw: () => boolean;
+    onPenFirstSeen: () => void;
+    getPickMode: () => string;
+    isContentReplacing: () => boolean;
+    onColorSampled: (hex: string) => void;
+    status: (msg: string) => void;
+    pointers: Map<number, PointerRec>;
+    penEverSeen: boolean;
+    pressureProbe: PressureProbe;
+    spaceDown: boolean;
+    altDown: boolean;
+    eraserHold: boolean;
+    _eHoldStart: number;
+    _eHoldUsed: boolean;
+    gestureStart: {
+        dist: number;
+        midX: number;
+        midY: number;
+        angle: number;
+        vp: GestureViewport;
+        lastDist: number;
+        lastAngle: number;
+        velEma: number;
+        lastMoveT: number;
+    } | null;
+    _gestureTap: GestureTap | null;
+    _lastTap: TapRef | null;
+    _lastPenActivity: number;
+    history: History | null;
+    wp2: PaintingWorkpiece | null;
+    layerTiles: LayerTiles | null;
+    _activeStroke: StrokeSession | null;
+    _strokeDeps: StrokeSessionDeps;
+    constructor(board: Board, doc: Doc, opts?: InputOpts);
+    _bind(): void;
+    _updateCursorPreview(e: PointerEvent): void;
+    _down(e: PointerEvent): void;
+    _probePressure(e: PointerEvent, up: boolean): void;
+    _move(e: PointerEvent): void;
+    _up(e: PointerEvent, cancelled?: boolean): void;
+    _beginStroke(e: PointerEvent, rec: PointerRec, mode: string): void;
+    _endStroke(): void;
+    _abortStroke(): void;
+    isStrokeActive(): boolean;
+    collectActiveStamps(): ReturnType<BrushEngine["collectStamps"]>;
+    abortActiveStroke(): void;
+    liveMutatedLeaf(): ViewLeaf | null;
+    _filterBrushAllowsGroup(): boolean;
+    _filterBrushTargets(): ViewLeaf[];
+    _beginFilterBrush(rec: PointerRec): void;
+    _beginLasso(rec: PointerRec, e?: PointerEvent): void;
+    _endLasso(rec: PointerRec): void;
+    _flushLineartHint(): void;
+    _polygonUp(rec: PointerRec): void;
+    _polygonClose(): void;
+    _commitLasso(): void;
+    _selPenPixel: boolean;
+    _selPenLive: boolean;
+    selPenStrokeActive(): boolean;
+    /** 抬笔：stamps → alpha → ≥128 二值 → setOp 合成（一笔一条 selectionChange；蚂蚁线此刻才更新=A 档拍板） */
+    _endSelPen(): void;
+    _abortSelPen(): void;
+    _abortLasso(): void;
+    commitLassoIfFloating(): void;
+    _doPick(sx: number, sy: number): void;
+    _gestureTouches(): PointerRec[];
+    _updateGestureTapSnapshot(): void;
+    _beginGesture(): void;
+    _updateGesture(): void;
+    _endGesture(): void;
+    _wheel(e: WheelEvent): void;
+    _keydown(e: KeyboardEvent): void;
+    _keyup(e: KeyboardEvent): void;
+    _emitTool(tool: string): void;
+    _adjustSize(delta: number): void;
+    /** Ctrl+Z 这一下要做的操作（修改锁按它查表）：开着一个还没应用的小窗 / 裁切 / 调整 → 取消它，不碰画（"view"，锁着也收）；否则 = 要撤的那一步。 */
+    _ctrlZOp(): string | undefined;
+    canUndo(): boolean;
+    canRedo(): boolean;
+    ctrlZ(): void;
+    undo(): void;
+    redo(): void;
+    clearHistory(): void;
+    _pushSelEntry(entry: SelectionChangeEntry | null | undefined): void;
+    _purgeStalePointers(): void;
+    _purgeAllTouches(): void;
+    _discardPointer(pid: number): void;
+    _maybeEndGesture(): void;
+    cancelAllPointers(): void;
+    clearKeyHolds(): void;
+}
+export {};

@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-window",
+  "description": "Main local window only. File commands accept session grants from native pickers, never arbitrary paths.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-is-fullscreen",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-destroy",
+    "allow-desktop-pick-file",
+    "allow-desktop-read-file",
+    "allow-desktop-file-status",
+    "allow-desktop-write-file",
+    "allow-ai-key-status",
+    "allow-ai-set-key",
+    "allow-ai-forget-key",
+    "allow-ai-prepare",
+    "allow-ai-generate",
+    "allow-ai-cancel"
+  ]
+}

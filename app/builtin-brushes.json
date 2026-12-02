@@ -1,0 +1,618 @@
+[
+  {
+    "id": "default-brush-pencil",
+    "name": "铅笔",
+    "names": {
+      "zh": "铅笔",
+      "en": "Pencil",
+      "ja": "鉛筆"
+    },
+    "tool": "brush",
+    "args": {
+      "size": 6,
+      "sizeBaseMax": 80,
+      "folder": "我的常用",
+      "hardness": 0.75,
+      "sizeCoeff": 0.5,
+      "opaCoeff": 0.35,
+      "flowCoeff": 0.3,
+      "pressureGamma": 1,
+      "pressureLPF": 50,
+      "compositeMode": "wash",
+      "spacingValue": 0.06,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0.1,
+      "stabilization": 0.15
+    }
+  },
+  {
+    "id": "default-brush-graphite",
+    "name": "材质铅笔",
+    "names": { "zh": "材质铅笔", "en": "Graphite pencil", "ja": "紙目鉛筆" },
+    "tool": "brush",
+    "args": {
+      "folder": "我的常用", "size": 22, "sizeBaseMax": 128,
+      "paperGrain": true, "hardness": 0.62, "spacingValue": 0.075,
+      "sizeCoeff": 0.32, "opaCoeff": 0.82, "flowCoeff": 0,
+      "pressureLPF": 28, "compositeMode": "wash", "streamline": 0.12, "stabilization": 0
+    }
+  },
+  {
+    "id": "default-brush-watercolor",
+    "name": "湿边水彩",
+    "names": { "zh": "湿边水彩", "en": "Wet-edge watercolor", "ja": "水彩にじみ筆" },
+    "tool": "brush",
+    "args": {
+      "folder": "我的常用", "size": 34, "sizeBaseMax": 200,
+      "compositeMode": "watercolor", "hardness": 0.34, "spacingValue": 0.055,
+      "sizeCoeff": 0.32, "opaCoeff": 0.58, "flowCoeff": 0,
+      "pressureLPF": 28, "streamline": 0.12, "stabilization": 0
+    }
+  },
+  {
+    "id": "default-brush-ink",
+    "name": "勾线",
+    "names": {
+      "zh": "勾线",
+      "en": "Ink",
+      "ja": "ペン入れ"
+    },
+    "tool": "brush",
+    "args": {
+      "size": 8,
+      "sizeBaseMax": 60,
+      "folder": "我的常用",
+      "hardness": 0.5,
+      "sizeCoeff": 0.95,
+      "opaCoeff": 0,
+      "flowCoeff": 0,
+      "pressureGamma": 0.5,
+      "pressureLPF": 50,
+      "compositeMode": "wash",
+      "spacingValue": 0.06,
+      "taperIn": 0.5,
+      "taperOut": 0,
+      "streamline": 0.5,
+      "stabilization": 0.5
+    }
+  },
+  {
+    "id": "default-brush-ink-fixed",
+    "name": "固定勾线",
+    "names": {
+      "zh": "固定勾线",
+      "en": "Fixed ink",
+      "ja": "固定ペン入れ"
+    },
+    "tool": "brush",
+    "args": {
+      "size": 8,
+      "sizeBaseMax": 60,
+      "folder": "我的常用",
+      "hardness": 0.5,
+      "sizeCoeff": 0,
+      "opaCoeff": 0,
+      "flowCoeff": 0,
+      "pressureGamma": 0.5,
+      "pressureLPF": 50,
+      "compositeMode": "wash",
+      "spacingValue": 0.06,
+      "taperIn": 0.5,
+      "taperOut": 0,
+      "streamline": 0.5,
+      "stabilization": 0.5
+    }
+  },
+  {
+    "id": "default-brush-tilt-flat",
+    "name": "侧锋扁笔",
+    "names": { "zh": "侧锋扁笔", "en": "Tilt flat brush", "ja": "傾き平筆" },
+    "tool": "brush",
+    "args": {
+      "folder": "我的常用", "size": 42, "sizeBaseMax": 180,
+      "shapeKind": "ellipse", "aspect": 0.25, "rotation": 25, "followTilt": true,
+      "hardness": 0.85, "spacingValue": 0.045, "sizeCoeff": 0.35,
+      "opaCoeff": 0, "flowCoeff": 0, "streamline": 0.12, "stabilization": 0
+    }
+  },
+  {
+    "id": "default-brush-fill",
+    "name": "平涂",
+    "names": {
+      "zh": "平涂",
+      "en": "Flat",
+      "ja": "ベタ塗り"
+    },
+    "tool": "brush",
+    "args": {
+      "size": 50,
+      "sizeBaseMax": 800,
+      "folder": "我的常用",
+      "hardness": 0.9,
+      "sizeCoeff": 1,
+      "opaCoeff": 0,
+      "flowCoeff": 0,
+      "pressureGamma": 1.2,
+      "pressureLPF": 50,
+      "compositeMode": "wash",
+      "spacingValue": 0.06,
+      "taperIn": 0.5,
+      "taperOut": 0,
+      "streamline": 0.1,
+      "stabilization": 0.2
+    }
+  },
+  {
+    "id": "default-airbrush-big",
+    "name": "喷枪",
+    "names": {
+      "zh": "喷枪",
+      "en": "Airbrush",
+      "ja": "エアブラシ"
+    },
+    "tool": "brush",
+    "args": {
+      "size": 300,
+      "sizeBaseMax": 800,
+      "folder": "我的常用",
+      "hardness": 0,
+      "sizeCoeff": 0,
+      "opaCoeff": 0,
+      "flowCoeff": 1,
+      "pressureGamma": 1,
+      "pressureLPF": 50,
+      "compositeMode": "buildup",
+      "spacingValue": 0.1,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0,
+      "stabilization": 0.1
+    }
+  },
+  {
+    "id": "default-airbrush-small",
+    "name": "喷枪笔",
+    "names": {
+      "zh": "喷枪笔",
+      "en": "Airbrush pen",
+      "ja": "エアブラシペン"
+    },
+    "tool": "brush",
+    "args": {
+      "size": 32,
+      "sizeBaseMax": 200,
+      "folder": "我的常用",
+      "hardness": 0.15,
+      "sizeCoeff": 0.4,
+      "opaCoeff": 0,
+      "flowCoeff": 1,
+      "pressureGamma": 1,
+      "pressureLPF": 50,
+      "compositeMode": "buildup",
+      "spacingValue": 0.1,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0,
+      "stabilization": 0.1
+    }
+  },
+  {
+    "id": "default-brush-mechanical", "name": "细芯铅笔",
+    "names": { "zh": "细芯铅笔", "en": "Mechanical pencil", "ja": "シャープペンシル" }, "tool": "brush",
+    "args": {
+      "folder": "素描", "size": 3, "sizeBaseMax": 50, "hardness": 0.92, "spacingValue": 0.1,
+      "paperGrain": true,
+      "sizeCoeff": 0.18, "opaCoeff": 0.65, "flowCoeff": 0, "pressureGamma": 0.85, "pressureLPF": 18,
+      "defaultOpa": 0.9, "compositeMode": "wash", "taperIn": 0, "taperOut": 0, "streamline": 0.06, "stabilization": 0
+    }
+  },
+  {
+    "id": "default-brush-charcoal", "name": "柳炭条",
+    "names": { "zh": "柳炭条", "en": "Willow charcoal", "ja": "木炭" }, "tool": "brush",
+    "args": {
+      "folder": "素描", "size": 48, "sizeBaseMax": 180, "hardness": 0.19, "spacingValue": 0.08,
+      "paperGrain": true, "shapeKind": "ellipse", "aspect": 0.62, "rotation": 18, "followTilt": true,
+      "sizeCoeff": 0.46, "opaCoeff": 0.87, "flowCoeff": 0, "pressureGamma": 1.1, "pressureLPF": 38,
+      "defaultOpa": 0.86, "compositeMode": "wash", "taperIn": 0, "taperOut": 0, "streamline": 0.08, "stabilization": 0
+    }
+  },
+  {
+    "id": "default-brush-pastel", "name": "扁头粉彩",
+    "names": { "zh": "扁头粉彩", "en": "Flat pastel", "ja": "平芯パステル" }, "tool": "brush",
+    "args": {
+      "folder": "素描", "size": 31, "sizeBaseMax": 150, "hardness": 0.86, "spacingValue": 0.09,
+      "paperGrain": true, "shapeKind": "ellipse", "aspect": 0.48, "rotation": 62,
+      "sizeCoeff": 0.15, "opaCoeff": 0.48, "flowCoeff": 0, "pressureGamma": 0.82, "pressureLPF": 22,
+      "defaultOpa": 0.93, "compositeMode": "wash", "taperIn": 0, "taperOut": 0, "streamline": 0.05, "stabilization": 0
+    }
+  },
+  {
+    "id": "default-brush-technical", "name": "针管笔",
+    "names": { "zh": "针管笔", "en": "Technical pen", "ja": "製図ペン" }, "tool": "brush",
+    "args": {
+      "folder": "线描", "size": 2, "sizeBaseMax": 32, "hardness": 1, "spacingValue": 0.05,
+      "sizeCoeff": 0, "opaCoeff": 0, "flowCoeff": 0, "pressureGamma": 1, "pressureLPF": 0,
+      "defaultOpa": 1, "compositeMode": "wash", "taperIn": 0, "taperOut": 0, "streamline": 0.18, "stabilization": 0.12
+    }
+  },
+  {
+    "id": "default-brush-broad-nib", "name": "平尖书写笔",
+    "names": { "zh": "平尖书写笔", "en": "Broad nib", "ja": "平ペン" }, "tool": "brush",
+    "args": {
+      "folder": "线描", "size": 26, "sizeBaseMax": 130, "hardness": 0.98, "spacingValue": 0.035,
+      "shapeKind": "ellipse", "aspect": 0.14, "rotation": 40,
+      "sizeCoeff": 0.14, "opaCoeff": 0, "flowCoeff": 0, "pressureGamma": 1, "pressureLPF": 22,
+      "defaultOpa": 1, "compositeMode": "wash", "taperIn": 0, "taperOut": 0, "streamline": 0.25, "stabilization": 0.12
+    }
+  },
+  {
+    "id": "default-brush-stipple", "name": "点描笔",
+    "names": { "zh": "点描笔", "en": "Stippling pen", "ja": "点描ペン" }, "tool": "brush",
+    "args": {
+      "folder": "线描", "size": 7, "sizeBaseMax": 68, "hardness": 0.96, "spacingValue": 1.65,
+      "sizeCoeff": 0.18, "opaCoeff": 0.28, "flowCoeff": 0, "pressureGamma": 1, "pressureLPF": 0,
+      "defaultOpa": 1, "compositeMode": "wash", "taperIn": 0, "taperOut": 0, "streamline": 0, "stabilization": 0
+    }
+  },
+  {
+    "id": "default-brush-chisel-marker", "name": "斜头马克笔",
+    "names": { "zh": "斜头马克笔", "en": "Chisel marker", "ja": "斜芯マーカー" }, "tool": "brush",
+    "args": {
+      "folder": "上色", "size": 36, "sizeBaseMax": 180, "hardness": 0.9, "spacingValue": 0.045,
+      "shapeKind": "ellipse", "aspect": 0.42, "rotation": 146,
+      "sizeCoeff": 0.12, "opaCoeff": 0.16, "flowCoeff": 0, "pressureGamma": 1, "pressureLPF": 25,
+      "defaultOpa": 0.58, "compositeMode": "wash", "taperIn": 0, "taperOut": 0, "streamline": 0.16, "stabilization": 0
+    }
+  },
+  {
+    "id": "default-brush-glaze", "name": "透明罩染笔",
+    "names": { "zh": "透明罩染笔", "en": "Glazing brush", "ja": "グレーズ筆" }, "tool": "brush",
+    "args": {
+      "folder": "上色", "size": 66, "sizeBaseMax": 280, "hardness": 0.22, "spacingValue": 0.08,
+      "sizeCoeff": 0.22, "opaCoeff": 0.36, "flowCoeff": 0, "pressureGamma": 1.15, "pressureLPF": 40,
+      "defaultOpa": 0.26, "compositeMode": "wash", "taperIn": 0, "taperOut": 0, "streamline": 0.14, "stabilization": 0
+    }
+  },
+  {
+    "id": "default-brush-dry-rake", "name": "干擦排刷",
+    "names": { "zh": "干擦排刷", "en": "Dry scumble", "ja": "かすれ平筆" }, "tool": "brush",
+    "args": {
+      "folder": "上色", "size": 57, "sizeBaseMax": 220, "hardness": 0.62, "spacingValue": 0.12,
+      "paperGrain": true, "shapeKind": "ellipse", "aspect": 0.19, "rotation": 102, "followTilt": true,
+      "sizeCoeff": 0.3, "opaCoeff": 0.74, "flowCoeff": 0, "pressureGamma": 1.15, "pressureLPF": 26,
+      "defaultOpa": 0.76, "compositeMode": "wash", "taperIn": 0, "taperOut": 0, "streamline": 0.06, "stabilization": 0
+    }
+  },
+  {
+    "id": "default-eraser-hard",
+    "name": "硬橡皮",
+    "names": {
+      "zh": "硬橡皮",
+      "en": "Hard eraser",
+      "ja": "硬い消しゴム"
+    },
+    "tool": "eraser",
+    "args": {
+      "size": 30,
+      "sizeBaseMax": 300,
+      "folder": "我的常用",
+      "hardness": 0.5,
+      "sizeCoeff": 1,
+      "opaCoeff": 0,
+      "flowCoeff": 0,
+      "pressureGamma": 1,
+      "pressureLPF": 50,
+      "compositeMode": "wash",
+      "spacingValue": 0.04,
+      "taperIn": 0.5,
+      "taperOut": 0.5,
+      "streamline": 0,
+      "stabilization": 0
+    }
+  },
+  {
+    "id": "default-eraser-soft",
+    "name": "软橡皮",
+    "names": {
+      "zh": "软橡皮",
+      "en": "Soft eraser",
+      "ja": "柔らかい消しゴム"
+    },
+    "tool": "eraser",
+    "args": {
+      "size": 125,
+      "sizeBaseMax": 800,
+      "folder": "我的常用",
+      "hardness": 0,
+      "sizeCoeff": 0,
+      "opaCoeff": 0,
+      "flowCoeff": 1,
+      "pressureGamma": 1,
+      "pressureLPF": 50,
+      "compositeMode": "buildup",
+      "spacingValue": 0.1,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0,
+      "stabilization": 0.1
+    }
+  },
+  {
+    "id": "default-filter-big",
+    "name": "大滤镜笔",
+    "names": {
+      "zh": "大滤镜笔",
+      "en": "Big filter",
+      "ja": "フィルター（大）"
+    },
+    "tool": "filterBrush",
+    "args": {
+      "size": 300,
+      "sizeBaseMax": 800,
+      "folder": "我的常用",
+      "hardness": 0,
+      "sizeCoeff": 0,
+      "opaCoeff": 0,
+      "flowCoeff": 1,
+      "pressureGamma": 1,
+      "pressureLPF": 50,
+      "compositeMode": "buildup",
+      "spacingValue": 0.02,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0,
+      "stabilization": 0.1
+    }
+  },
+  {
+    "id": "default-filter-small",
+    "name": "小滤镜笔",
+    "names": {
+      "zh": "小滤镜笔",
+      "en": "Small filter",
+      "ja": "フィルター（小）"
+    },
+    "tool": "filterBrush",
+    "args": {
+      "size": 32,
+      "sizeBaseMax": 200,
+      "folder": "我的常用",
+      "hardness": 0.15,
+      "sizeCoeff": 0.4,
+      "opaCoeff": 0,
+      "flowCoeff": 1,
+      "pressureGamma": 1,
+      "pressureLPF": 50,
+      "compositeMode": "buildup",
+      "spacingValue": 0.02,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0,
+      "stabilization": 0.1
+    }
+  },
+  {
+    "id": "default-smudge-soft",
+    "name": "软手指",
+    "names": {
+      "zh": "软手指",
+      "en": "Soft finger",
+      "ja": "柔らかい指先"
+    },
+    "tool": "smudge",
+    "args": {
+      "size": 32,
+      "hardness": 0.15,
+      "sizeBaseMax": 300,
+      "folder": "我的常用",
+      "sizeCoeff": 0.4,
+      "opaCoeff": 0,
+      "flowCoeff": 1,
+      "pressureGamma": 1,
+      "pressureLPF": 50,
+      "compositeMode": "buildup",
+      "spacingValue": 0.02,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0,
+      "stabilization": 0.1,
+      "defaultOpa": 0.5
+    }
+  },
+  {
+    "id": "default-smudge-hard",
+    "name": "硬手指",
+    "names": {
+      "zh": "硬手指",
+      "en": "Hard finger",
+      "ja": "硬い指先"
+    },
+    "tool": "smudge",
+    "args": {
+      "size": 48,
+      "hardness": 0.7,
+      "sizeBaseMax": 300,
+      "folder": "我的常用",
+      "sizeCoeff": 0.4,
+      "opaCoeff": 0,
+      "flowCoeff": 1,
+      "pressureGamma": 1,
+      "pressureLPF": 50,
+      "compositeMode": "buildup",
+      "spacingValue": 0.02,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0,
+      "stabilization": 0.1,
+      "defaultOpa": 0.5
+    }
+  },
+  {
+    "id": "default-brush-pixel",
+    "name": "像素笔",
+    "names": {
+      "zh": "像素笔",
+      "en": "Pixel pen",
+      "ja": "ピクセルペン"
+    },
+    "tool": "brush",
+    "args": {
+      "size": 1,
+      "sizeBaseMax": 64,
+      "folder": "我的常用",
+      "hardness": 1,
+      "sizeCoeff": 0,
+      "opaCoeff": 0,
+      "flowCoeff": 0,
+      "pressureGamma": 1,
+      "pressureLPF": 0,
+      "compositeMode": "wash",
+      "spacingValue": 0.5,
+      "pixelMode": true,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0,
+      "stabilization": 0
+    }
+  },
+  {
+    "id": "default-eraser-pixel",
+    "name": "像素橡皮",
+    "names": {
+      "zh": "像素橡皮",
+      "en": "Pixel eraser",
+      "ja": "ピクセル消しゴム"
+    },
+    "tool": "eraser",
+    "args": {
+      "size": 1,
+      "sizeBaseMax": 64,
+      "folder": "我的常用",
+      "hardness": 1,
+      "sizeCoeff": 0,
+      "opaCoeff": 0,
+      "flowCoeff": 0,
+      "pressureGamma": 1,
+      "pressureLPF": 0,
+      "compositeMode": "wash",
+      "spacingValue": 0.5,
+      "pixelMode": true,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0,
+      "stabilization": 0
+    }
+  },
+  {
+    "id": "default-brush-bristle",
+    "name": "刷子",
+    "names": {
+      "zh": "刷子",
+      "en": "Bristle",
+      "ja": "刷毛"
+    },
+    "tool": "brush",
+    "args": {
+      "size": 100,
+      "sizeBaseMax": 800,
+      "folder": "我的常用",
+      "shapeKind": "ellipse",
+      "aspect": 0.15,
+      "hardness": 0.9,
+      "sizeCoeff": 0.9,
+      "opaCoeff": 0,
+      "flowCoeff": 0,
+      "pressureGamma": 1.2,
+      "pressureLPF": 100,
+      "compositeMode": "wash",
+      "spacingValue": 0.03,
+      "taperIn": 0.3,
+      "taperOut": 0.3,
+      "streamline": 0,
+      "stabilization": 0.1
+    }
+  },
+  {
+    "id": "default-selpen-hard",
+    "name": "硬圆",
+    "names": {
+      "zh": "硬圆",
+      "en": "Hard round",
+      "ja": "ハード円"
+    },
+    "tool": "selPen",
+    "args": {
+      "size": 30,
+      "sizeBaseMax": 300,
+      "folder": "我的常用",
+      "hardness": 0.5,
+      "sizeCoeff": 1,
+      "opaCoeff": 0,
+      "flowCoeff": 0,
+      "pressureGamma": 1,
+      "pressureLPF": 50,
+      "compositeMode": "wash",
+      "spacingValue": 0.04,
+      "taperIn": 0.5,
+      "taperOut": 0.5,
+      "streamline": 0,
+      "stabilization": 0
+    }
+  },
+  {
+    "id": "default-selpen-ink",
+    "name": "勾线",
+    "names": {
+      "zh": "勾线",
+      "en": "Ink",
+      "ja": "ペン入れ"
+    },
+    "tool": "selPen",
+    "args": {
+      "size": 8,
+      "sizeBaseMax": 60,
+      "folder": "我的常用",
+      "hardness": 0.5,
+      "sizeCoeff": 0.95,
+      "opaCoeff": 0,
+      "flowCoeff": 0,
+      "pressureGamma": 0.5,
+      "pressureLPF": 50,
+      "compositeMode": "wash",
+      "spacingValue": 0.06,
+      "taperIn": 0.5,
+      "taperOut": 0,
+      "streamline": 0.5,
+      "stabilization": 0.5
+    }
+  },
+  {
+    "id": "default-selpen-pixel",
+    "name": "像素",
+    "names": {
+      "zh": "像素",
+      "en": "Pixel",
+      "ja": "ピクセル"
+    },
+    "tool": "selPen",
+    "args": {
+      "size": 1,
+      "sizeBaseMax": 64,
+      "folder": "我的常用",
+      "hardness": 1,
+      "sizeCoeff": 0,
+      "opaCoeff": 0,
+      "flowCoeff": 0,
+      "pressureGamma": 1,
+      "pressureLPF": 0,
+      "compositeMode": "wash",
+      "spacingValue": 0.5,
+      "pixelMode": true,
+      "taperIn": 0,
+      "taperOut": 0,
+      "streamline": 0,
+      "stabilization": 0
+    }
+  }
+]

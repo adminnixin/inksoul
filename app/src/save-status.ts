@@ -1,0 +1,133 @@
+// 职责（单一）：顶栏 save 按钮 **3 态**渲染。
+//   - computeSaveState：session.dirty + isSignedIn → dirty | synced | local-only。
+//     （store cutover 后**不再读 busy/cloud**——sync 脏进列举，不是徽章热路径。旧注释说的"4 态/读 store"已不是事实。）
+//   - updateSaveStatus：渲染成顶栏 save 按钮的 icon/title/data-state（gallery-first 无 session 时隐）。
+//   - updateNewerBanner：较新 app 写的画 → 顶栏红边（doc.body.dataset.docNewer 给 CSS 染色；2026-10-21 审计恢复，与格式拍子那层并存）。
+// 依赖全是单例/leaf，直接 import：isSignedIn ← app-store.ts，session ← session-state.ts，els ← els.ts。
+import { els } from "./els.ts";
+import { isSignedIn } from "./app-store.ts";
+import { hasGallery, galleryOnline } from "./gallery-capability.ts";
+import { session } from "./session-state.ts";
+import { assertNever, type DocHome } from "./doc-home.ts";
+import { t, tLatin } from "./i18n/index.ts";
+import { iconHtml } from "@internal/workbench-elements";
+import { deployment } from "./deployment.ts";
+
+function updateDesktopFileStatus(home: Readonly<DocHome> | null) {
+  if (deployment() !== "desktop") return;
+  let label = document.getElementById("desktopDocumentStatus");
+  if (!label) {
+    label = document.createElement("span");
+    label.id = "desktopDocumentStatus";
+    label.setAttribute("role", "status");
+    els.topSaveBtn.after(label);
+  }
+  const file = home?.kind === "file" ? home : null;
+  const state = session.saving ? "saving" : file?.handle.readOnly ? "readOnly" : session.dirty || !file ? "unsaved" : "saved";
+  label.textContent = `${file?.fileName ?? tLatin("desktop.untitled")} · ${tLatin(`desktop.${state}`)}`;
+  label.title = file?.handle.path ?? label.textContent;
+  label.dataset.fileState = state;
+}
+
+// 较新 app 写的画、还没确认覆盖 → 顶栏红边常驻（通知条可被关掉，这条不会）；确认或换画即撤。
+export function updateNewerBanner() {
+  if (session.loadedDocIsNewer && !session.loadedDocNewerConfirmed) document.body.dataset.docNewer = "1";
+  else delete document.body.dataset.docNewer;
+}
+
+
+// v45 新语义：
+//   **Ctrl+S / 点 save 按钮 = "save local + push cloud" 一把梭**（user 显式 consent）。
+//   autosave (3min / visibility / pagehide) **仅写 IDB**，不触云 —— autosave
+//   只防崩，IDB 是 transient（浏览器随时可能 evict / 用户清缓存），不算安全位置。
+//   真正"安全"= 同步到云端。
+//
+//   Save 按钮 3 态（cutover 后的真实集合）：
+//   - dirty (本地未存) → 蓝色 disk + 角点
+//   - synced → 灰色对勾云（已安全）
+//   - local-only (未登录云端) → 灰色 disk（提示 IDB 易失，建议登录）
+//   点任意状态都触发 saveAndPush。
+//   （saving / cloud-dirty / cloud-busy 三态已随 cutover 消失——computeSaveState 不再产出它们；
+//    对应的 ICON_UPLOAD / ICON_CLOUD_BUSY 图标和 styles.css 的 [data-state] 选择器一并作废。）
+export const ICON_DISK = iconHtml("floppy-disk");
+export const ICON_CLOUD_CHECK = iconHtml("cloud-synced");
+export const ICON_CLOUD_PENDING = iconHtml("cloud-pending");   // 已落本地、云端没成（终态，非「在飞中」）
+// v0.5.9（user 2026-07-24）：「保存中」过程态回归——但**不碰 store 契约**：判据是 session.saving
+//   （saveAndPush 的 app 层内存 in-flight flag），不是 store 的 busy/cloud 状态（那批 cutover 删得对）。
+//   没有它，保存瞬间会闪「问号虚云」（pushPending 终态），语义不对。双件叠放同 blender-sync 的连接中。
+export const ICON_CLOUD_SAVING =
+  `<span class="icon-stack">` + iconHtml("cloud-busy-base") + iconHtml("cloud-busy-spinner", { cls: "spin-arc" }) + `</span>`;
+// 2026-08-21 拍板：云功能开 + 已配置 + 未登录 → 斜杠云（提示「云不可用，登录可修」）；
+//   云功能关（cloud-capability，含容器未配置 auth）→ 纯 disk，无任何云徽标（cloud-off 态）。
+export const ICON_CLOUD_UNAVAILABLE = iconHtml("cloud-unavailable");
+
+function computeSaveState() {
+  // cutover：busy/cloud 状态不再暴露（sync 脏进 listAllItems，非徽章热路径）。内存脏=session.dirty，其余按登录态。
+  if (session.saving) return "saving";                     // v0.5.9：保存/推送在飞（app 层过程态）
+  if (session.dirty) return "dirty";                       // 内存脏（未落盘）
+  // 云功能关（2026-08-21）：云腿被短路（smart save 只走本地），云态徽章一律不呈现——
+  //   排在 unpushed/synced 之前：关闭态谈「已同步/未推」都是谎（根本不会推）。saving/dirty 不受影响
+  //   （saving=_pushInFlight 只由 saveAndPush 置，关闭态本就走不到）。
+  if (!hasGallery()) return "cloud-off";
+  // ⚠ unpushed **不是**被 cutover 删掉的那批状态之一（saving/cloud-dirty/cloud-busy 是「在飞中」的过程态，
+  //   删得对，别加回来）。这条是**终态**：已经存完了、而且云端那条腿确定没成——离线 / 冲突面选了取消 /
+  //   deferred 落地未确认。v432 之前它没有任何渲染面，于是 push 失败后徽章照画云朵对勾、状态栏照报「已同步」，
+  //   正是用户报的「远端文件不一样，而 UI 从没说过失败」。别为了「3 态更简洁」把它再删一次。
+  if (session.pushPending && galleryOnline()) return "unpushed";
+  return galleryOnline() ? "synced" : "local-only";   // 0828 修：判据=库在线（folder 权限即在线），不再问 MSAL
+}
+// 网页标题 = 永远只是「WeebPaint」（index.html 静态写死），运行时不改：画名进标题 = 浏览器历史按画名记那个地址
+//   （user 2026-10-14「weebpaint也有这个问题」「就放一个自己的名字，不解释，google也这么干的」；取代 08-25 无地 grill §2.1「标题栏显示画名+dirty 点」）。
+export function updateSaveStatus() {
+  // 徽章永远回答「这画住哪 + 安不安全」——P1 2026-08-26 起 switch DocHome 联合类型（exhaustive，
+  //   加第四种家时这里编译期报错，而不是静默走 gallery 分支）。
+  const home = session.home;
+  updateDesktopFileStatus(home);
+  // 无 doc（图库态）→ 隐藏 save btn（没东西可保存）。
+  if (!home) {
+    els.topSaveBtn.dataset.state = "none";
+    els.topSaveBtn.innerHTML = ICON_DISK;
+    els.topSaveBtn.title = tLatin("save.none");
+    return;
+  }
+  switch (home.kind) {
+    case "file": {
+      // v0.9.24 文件家（spec §7）：徽章双态 = 脏盘（蓝盘+角点，点=写回文件）/ 灰盘（已保存到文件）。
+      //   dirty 可见是「弃自动保存」设计成立的硬前提之一（没有它就是煤气灯）。
+      els.topSaveBtn.dataset.state = session.dirty ? "dirty" : "local-only";
+      els.topSaveBtn.style.opacity = ""; els.topSaveBtn.style.color = "";
+      els.topSaveBtn.innerHTML = ICON_DISK;
+      els.topSaveBtn.title = tLatin(session.dirty ? "save.localFileDirty" : "save.localFileSaved", { name: home.fileName });
+      return;
+    }
+    case "transient": {
+      // P2 transient（云关新画布，未安家）：脏 = 蓝盘（点击=settle 安家仪式）；净 = 空白新画布，
+      //   与「未打开作品」同灰态（没内容可保存）。
+      els.topSaveBtn.dataset.state = session.dirty ? "dirty" : "none";
+      els.topSaveBtn.style.opacity = ""; els.topSaveBtn.style.color = "";
+      els.topSaveBtn.innerHTML = ICON_DISK;
+      els.topSaveBtn.title = tLatin(session.dirty ? "save.transientDirty" : "save.none");
+      return;
+    }
+    case "gallery": break;   // 落到下方云徽章矩阵
+    default: return assertNever(home);
+  }
+  const state = computeSaveState();
+  els.topSaveBtn.dataset.state = state;
+  els.topSaveBtn.style.opacity = ""; els.topSaveBtn.style.color = "";   // 永不残留旧的内联灰/蓝，颜色一律交给 CSS 的 [data-state]
+  //   ⚠ 按钮**永远可点**（零 disabled 逻辑）：synced 态的灰只是"没什么可存"的视觉，不是禁用。
+  //   v409 起点它必 encode+推（forceSaveAndPush，让时间戳走字）。徽章只看内容脏，desk 改动 UI 静默。
+  const name = home.path;   // gallery 家：户口 path = 库裸名
+  if (state === "saving") { els.topSaveBtn.innerHTML = ICON_CLOUD_SAVING; els.topSaveBtn.title = tLatin("save.saving", { name }); }
+  else if (state === "dirty")  { els.topSaveBtn.innerHTML = ICON_DISK; els.topSaveBtn.title = tLatin("save.dirty", { name }); }
+  else if (state === "unpushed") { els.topSaveBtn.innerHTML = ICON_CLOUD_PENDING; els.topSaveBtn.title = tLatin("save.unpushed", { name }); }
+  else if (state === "synced") {
+    // synced = 云✓（上次保存时已同步）。中性可按态色；点击=检查云端有没有新版本（动作走 tooltip+行为）。
+    els.topSaveBtn.innerHTML = ICON_CLOUD_CHECK;
+    els.topSaveBtn.title = tLatin("save.synced", { name });
+  }
+  // cloud-off：纯 disk（无云徽标；styles.css 无此态选择器 = 默认按钮色，即想要的中性灰）。
+  else if (state === "cloud-off") { els.topSaveBtn.innerHTML = ICON_DISK; els.topSaveBtn.title = tLatin("save.cloudOff", { name }); }
+  // local-only（云功能开 + 已配置 + 未登录，2026-08-21 拍板）：斜杠云——「云不可用，点保存会提示登录」。
+  else                          { els.topSaveBtn.innerHTML = ICON_CLOUD_UNAVAILABLE; els.topSaveBtn.title = tLatin("save.localOnly", { name }); }
+}
