@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { hash, decode, preview, merged, copper, openMaskProject, snapshotOra, downloadFile, usePsd } from './mask-project.mjs';
 const root = resolve(import.meta.dirname, '../../..');
-const source = resolve(root, 'artifacts/m4-1/ginkgo-autumn.ora');
+const source = resolve(import.meta.dirname, '../fixtures/inksoul/ginkgo-autumn.ora');
 const out = resolve(process.env.QA_OUT || resolve(root, '.cache/m4-2-replay'));
 await mkdir(out, { recursive: true });
 const file = ext => resolve(out, `ginkgo-masked.${ext}`);

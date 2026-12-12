@@ -16,7 +16,7 @@ import { specs, checkBrushLibrary, openRack } from './brush-library-workflow.mjs
 
 installDomParserShim();
 const app = resolve(import.meta.dirname, '../..');
-const out = resolve(process.env.QA_OUT || resolve(app, '../artifacts/m3-6'));
+const out = resolve(process.env.QA_OUT || resolve(app, '../.cache/m3-6-replay'));
 await mkdir(out, { recursive: true });
 const report = { version: INKSOUL_VERSION, checks: [], errors: [], externalRequests: [] };
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -123,7 +123,7 @@ async function upgrade() {
   await openRack(page);
   const chooser = page.waitForEvent('filechooser');
   await page.locator('#brushRackImport').click();
-  await (await chooser).setFiles(resolve(app, '../artifacts/m3-5/watercolor-brush.json'));
+  await (await chooser).setFiles(resolve(import.meta.dirname, '../fixtures/inksoul/watercolor-brush.json'));
   await page.waitForFunction(() => document.querySelector('#statusLabel').textContent.includes('已导入'));
   const before = await storedRack(page);
   const edited = before.find(b => b.id === 'default-brush-pencil');
@@ -223,7 +223,7 @@ async function legacyOrderAndRetry(items) {
 try {
   const allocator = createServer(); allocator.listen(0, '127.0.0.1'); await once(allocator, 'listening');
   const port = allocator.address().port; await new Promise(done => allocator.close(done));
-  preview = spawn(process.execPath, ['scripts/dev-server.mjs'], { cwd: app, env: { ...process.env, PORT: String(port) }, windowsHide: true });
+  preview = spawn(process.execPath, ['scripts/dev-server.mjs','--qa'], { cwd: app, env: { ...process.env, PORT: String(port) }, windowsHide: true });
   await Promise.race([once(preview.stdout, 'data'), once(preview, 'exit').then(([code]) => { throw new Error('Preview exited ' + code); })]);
   url = 'http://127.0.0.1:' + port + '/';
   browser = await chromium.launch({ channel: 'msedge', headless: true }); report.browser = browser.version();

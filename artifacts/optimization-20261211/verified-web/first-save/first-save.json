@@ -1,0 +1,21 @@
+{
+  "partial": {
+    "home": "file",
+    "dirty": true,
+    "saving": false,
+    "confirm": true,
+    "picks": 1,
+    "badge": "dirty"
+  },
+  "final": {
+    "home": "file",
+    "dirty": false,
+    "saving": false,
+    "confirm": false,
+    "picks": 1,
+    "badge": "local-only"
+  },
+  "first": "3e04684ff2ee0678d25bfab21359dce09209d7d3196360fa1d1defce2610d400",
+  "live": "09c8351c5419228c2eb2b58366b7388f696ae3d786c958a298fd5e8e612465f7",
+  "reopened": true
+}

@@ -2,7 +2,7 @@ import { BrushTrialRenderer } from "../brush-trial-renderer.ts";
 import { freehandToolForPreset } from "../brushes.ts";
 import { preferences } from "../app-prefs.ts";
 import type { BrushDraft } from "../common/current-brush-config.ts";
-import { effectivePressure, MouseSpeedPressure, movingPointerPressure, type PressureRec } from "../common/effective-pressure.ts";
+import { effectivePressure, MouseSpeedPressure, strokeSamplePressure, type PressureRec } from "../common/effective-pressure.ts";
 import { shapePressure } from "../common/pressure-level.ts";
 import { penNibRotation } from "../common/pen-tilt.ts";
 import { resolveBrush, type ResolvedBrush } from "../common/resolved-brush.ts";
@@ -13,7 +13,20 @@ type TrialMode = "sample" | "free";
 type TrialTool = "brush" | "eraser";
 type PositionFilter = Parameters<typeof inputSmooth>[0];
 
+export interface TrialReading {
+  device: "pen" | "mouse" | "touch";
+  raw: number | null;
+  input: number;
+  tiltX: number | null;
+  tiltY: number | null;
+  twist: number | null;
+  samples: number;
+  stationary: number;
+}
+
 interface TrialPointer extends PressureRec {
+  samples: number;
+  stationary: number;
   id: number;
   brush: ResolvedBrush;
   x: number;
@@ -28,7 +41,7 @@ function pixelFilterAt(x: number, y: number): PositionFilter {
 }
 
 // A fixed path, pace and pressure envelope make two draft settings comparable.
-function drawSample(renderer: BrushTrialRenderer, brush: ResolvedBrush, tool: TrialTool, width: number, height: number) {
+export function drawSample(renderer: BrushTrialRenderer, brush: ResolvedBrush, tool: TrialTool, width: number, height: number) {
   renderer.reset(tool);
   const count = 80;
   const startX = width * 0.09, startY = height * 0.54;
@@ -52,7 +65,8 @@ function drawSample(renderer: BrushTrialRenderer, brush: ResolvedBrush, tool: Tr
   renderer.end();
 }
 
-export function createBrushTrialPad(canvas: HTMLCanvasElement, color = "#35302e") {
+export function createBrushTrialPad(canvas: HTMLCanvasElement, color = "#35302e",
+    onReading?: (value: TrialReading | null) => void) {
   const renderer = new BrushTrialRenderer(canvas);
   const listeners = new AbortController();
   const { signal } = listeners;
@@ -62,6 +76,19 @@ export function createBrushTrialPad(canvas: HTMLCanvasElement, color = "#35302e"
   let active: TrialPointer | null = null;
   let freePixels: Uint8ClampedArray | null = null;
   let frame: number | null = null;
+  let reading: TrialReading | null = null;
+
+  function record(point: PointerEvent, pointer: TrialPointer, pressure: number, stationary = false) {
+    if (!onReading || (point.type === "pointerup" && !point.pressure)) return;
+    const device = point.pointerType === "pen" ? "pen" : point.pointerType === "touch" ? "touch" : "mouse";
+    const angle = (v: number) => device === "pen" && Number.isFinite(v) ? Math.round(v) : null;
+    if (stationary) pointer.stationary++;
+    reading = {
+      device, raw: device === "mouse" || !Number.isFinite(point.pressure) ? null : point.pressure,
+      input: pressure, tiltX: angle(point.tiltX), tiltY: angle(point.tiltY), twist: angle(point.twist),
+      samples: ++pointer.samples, stationary: pointer.stationary,
+    };
+  }
 
   function schedulePaint() {
     if (frame !== null || signal.aborted) return;
@@ -69,6 +96,7 @@ export function createBrushTrialPad(canvas: HTMLCanvasElement, color = "#35302e"
       frame = null;
       if (mode === "sample" && brush && tool) drawSample(renderer, brush, tool, canvas.width, canvas.height);
       renderer.paint();
+      if (mode === "free") onReading?.(reading);
     });
   }
 
@@ -89,12 +117,13 @@ export function createBrushTrialPad(canvas: HTMLCanvasElement, color = "#35302e"
     e.preventDefault();
     canvas.focus({ preventScroll: true });
     canvas.setPointerCapture(e.pointerId);
-    active = { id: e.pointerId, brush, x: e.clientX, y: e.clientY, time: e.timeStamp };
+    active = { id: e.pointerId, brush, samples: 0, stationary: 0, x: e.clientX, y: e.clientY, time: e.timeStamp };
     if (brush.pixelMode) active.pixelFilter = pixelFilterAt(e.clientX, e.clientY);
     if (e.pointerType === "mouse" && preferences.get("mouse-speed-pressure") === true) {
       active.mouseSpeedPressure = new MouseSpeedPressure(e.clientX, e.clientY, e.timeStamp);
     }
     const p = effectivePressure(active, e.pointerType, e.pressure, undefined, SMOOTH.pressureAlpha);
+    record(e, active, shapePressure(p));
     renderer.begin(brush, tool, (e.clientX - rect.left) * canvas.width / rect.width,
       (e.clientY - rect.top) * canvas.height / rect.height, shapePressure(p), e.timeStamp,
       penNibRotation(e, brush));
@@ -110,12 +139,16 @@ export function createBrushTrialPad(canvas: HTMLCanvasElement, color = "#35302e"
       pointer.time = point.timeStamp;
       const dx = point.clientX - pointer.x, dy = point.clientY - pointer.y;
       pointer.x = point.clientX; pointer.y = point.clientY;
-      if (dx * dx + dy * dy < SMOOTH.rawStaticSq) continue;
+      const stationary = dx * dx + dy * dy < SMOOTH.rawStaticSq;
+      const p = strokeSamplePressure(pointer, point, e.pressure, SMOOTH.pressureAlpha, stationary);
+      if (p === null) continue;
+      const pressure = shapePressure(p);
+      record(point, pointer, pressure, stationary);
+      if (stationary) continue;
       let x = point.clientX, y = point.clientY;
       if (pointer.pixelFilter) ({ x, y } = inputSmooth(pointer.pixelFilter, pointer.brush, dx, dy));
-      const p = movingPointerPressure(pointer, point, e.pressure, SMOOTH.pressureAlpha);
       renderer.move((x - rect.left) * canvas.width / rect.width, (y - rect.top) * canvas.height / rect.height,
-        shapePressure(p), point.timeStamp, penNibRotation(point, pointer.brush));
+        pressure, point.timeStamp, penNibRotation(point, pointer.brush));
     }
   }
 
@@ -144,6 +177,7 @@ export function createBrushTrialPad(canvas: HTMLCanvasElement, color = "#35302e"
       if (tool !== nextTool) {
         finish(false);
         freePixels = null;
+        reading = null;
         tool = nextTool;
         if (tool) renderer.reset(tool);
         schedulePaint();
@@ -166,6 +200,7 @@ export function createBrushTrialPad(canvas: HTMLCanvasElement, color = "#35302e"
     clear() {
       if (mode !== "free" || !tool) return;
       finish(false);
+      reading = null;
       renderer.reset(tool);
       schedulePaint();
     },

@@ -1,25 +1,22 @@
-// Tests a real packaged Tauri executable via its own WebView2, in a disposable profile.
+// Tests the QA Tauri executable via its own WebView2, in a disposable profile.
 // CDP is enabled only by this test process's environment, never in production config.
-import { chromium } from 'playwright';
+import { nextPort, connectWebView } from './webview-session.mjs';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile, mkdtemp, copyFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { resolve, basename, dirname } from 'node:path';
 import { build } from 'esbuild';
-import { createServer } from 'node:net';
 import { APP_NS, INKSOUL_VERSION } from '../../src/config.ts';
 import { ensureZipLoaded } from '../zip-node.mjs';
 import { installDomParserShim } from '../xml-shim.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
-const out = resolve(process.env.QA_OUT || resolve(root, '../artifacts/m1-4/desktop'));
+const out = resolve(process.env.QA_OUT || resolve(root, '../.cache/desktop-qa/desktop'));
 const executable = resolve(process.env.INKSOUL_EXE || resolve(root, 'src-tauri/target/debug/inksoul.exe'));
 await mkdir(out, {recursive:true});
 await mkdir(resolve(root, '../.cache/desktop-qa'), {recursive:true});
 const profile = await mkdtemp(resolve(root, '../.cache/desktop-qa/profile-'));
-const server=createServer(); await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-const port=server.address().port; await new Promise(resolve=>server.close(resolve));
 const report={version:INKSOUL_VERSION,executable,sha256:createHash('sha256').update(await readFile(executable)).digest('hex'),profile,checks:[],errors:[],externalRequests:[],consoleErrors:[],screenshots:[]};
 const check=(name,detail={})=>{report.checks.push({name,...detail});console.log('PASS',name);};
 let processHandle, browser, page;
@@ -30,15 +27,10 @@ function chooseNativeFile(filePath) {
     '-AppProcessId', String(processHandle.pid), '-ExecutablePath', executable, '-Action', 'choose', '-FilePath', filePath], { windowsHide: true });
 }
 async function launch() {
+  const port = await nextPort();
   processHandle=spawn(executable,[],{cwd:dirname(executable),windowsHide:true,env:{...process.env,WEBVIEW2_USER_DATA_FOLDER:profile,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`},stdio:['ignore','pipe','pipe']});
   processHandle.stdout.on('data',d=>process.stdout.write(d)); processHandle.stderr.on('data',d=>process.stderr.write(d));
-  for(let n=0;n<100;n++) {
-    if(processHandle.exitCode!==null) throw new Error(`Desktop exited early: ${processHandle.exitCode}`);
-    try { const r=await fetch(`http://127.0.0.1:${port}/json/version`); if(r.ok)break; } catch {}
-    await new Promise(r=>setTimeout(r,250));
-    if(n===99)throw new Error('Desktop CDP startup timeout');
-  }
-  browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
+  browser = await connectWebView(processHandle, port);
   const context=browser.contexts()[0];
   // Browser FSA stays disabled: the desktop adapter must use its native picker.
   await context.addInitScript(()=>{window.showSaveFilePicker=undefined;window.showOpenFilePicker=undefined;});

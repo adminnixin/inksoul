@@ -1,0 +1,3 @@
+# Python dependencies for verify-pdf.py. Also put Poppler pdftoppm in PATH.
+Pillow==13.0.0
+pypdf==6.21.4

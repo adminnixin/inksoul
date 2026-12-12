@@ -1,7 +1,7 @@
 // Board = 显示层。把 PaintingView 合成到屏幕 <canvas> 上 + 视口 pan/zoom + cursor 预览。
 import { t } from "./i18n/index.ts";
-import { sourceWarpMatrix, sourceDestQuad, integerRigidOf, layerMaskMapOf } from "./floating-transform.ts";
-import type { WarpBakeFn, FloatViewSource } from "./floating-transform.ts";
+import { sourceWarpMatrix, sourceDestQuad, integerRigidOf } from "./floating-transform.ts";
+import type { WarpBakeFn, FloatView } from "./floating-transform.ts";
 import { reportError } from "./error-badge.ts";
 import { GLBoard } from "./shell/gl-board.ts";
 import { BrowserGl2Port } from "./shell/browser-gl2-port.ts";
@@ -11,7 +11,7 @@ import type { FloatInput, StampOverlayInput, FillOverlayInput, OverlayInput, Sur
 import type { Stamp, StrokeShape } from "./backend/gl/gl-stamp.ts";
 
 // brush.collectStamps() 的返回形（board 不 import BrushEngine，结构化接）。
-type StampCollect = { stamps: Stamp[]; shape: StrokeShape; layer: ViewLeaf; mode: string; opacity: number; blendMode: string; bx: number; by: number; bw: number; bh: number } | null;
+type StampCollect = { maskGray?: number; maskPixels?: Uint8ClampedArray; stamps: Stamp[]; shape: StrokeShape; layer: ViewLeaf; mode: string; opacity: number; blendMode: string; bx: number; by: number; bw: number; bh: number } | null;
 import type { GLDoc, GLLeaf } from "./shell/gl-board.ts";
 import type { PaintingView, ViewLeaf } from "./backend/workpiece/painting-view.ts";
 import { layerByteBudget } from "./backend/workpiece/painting-view.ts";
@@ -41,12 +41,7 @@ import { clipSegToBox } from "./shape-geometry.ts";
 // 自由变换浮层网格点 / source / float 描述（lassoInfo.floating = FloatingTransform.current() 视图；
 //   v0.4.7 S6：源像素在 workpiece float tiles，这里拿到的是懒物化 canvas + identity rect）
 interface MeshPt { x: number; y: number; }
-interface FloatInfo {
-  sources: FloatViewSource[];
-  gizmoFrame: unknown;
-  mesh: MeshPt[][];
-  meshN: number;
-}
+type FloatInfo = FloatView;
 
 // 变换 gizmo handle（screen 坐标画）
 interface Handle {
@@ -783,6 +778,7 @@ export class Board {
     return {
       stamps: cs.stamps, shape: cs.shape, bx: cs.bx, by: cs.by, bw: cs.bw, bh: cs.bh,
       layerId: cs.layer.id, opacity: cs.opacity, erase: cs.mode === "erase", blendMode: cs.blendMode,
+      maskGray: cs.maskGray, maskPixels: cs.maskPixels,
       lockAlpha: band ? false : !!cs.layer.lockAlpha,
       selMask: sel ? (() => { const m = (sel as Selection).bboxMask(); return { data: m.data, ox: m.x, oy: m.y, ow: m.w, oh: m.h }; })() : null,
     };
@@ -794,7 +790,7 @@ export class Board {
   _glOverlays(): OverlayInput[] {
     if (this._strokeRegions.length) return this._strokeRegions.map((r) => r.overlay());
     const cs = this._stampProvider?.();
-    const brush = (cs && cs.stamps.length) ? this._overlayInputFrom(cs) : null;
+    const brush = (cs && (cs.stamps.length || cs.maskPixels)) ? this._overlayInputFrom(cs) : null;
     const fill = this._glFillOverlay();
     if (brush && fill) {
       // v0.7.25：fill 工具里用选区笔（有选区 → fill 预览 active）时两者合法共存——色带优先，
@@ -809,6 +805,10 @@ export class Board {
 
   // v0.7.25 选区笔抬笔出口：stamps → GPU 光栅 → α≥128 二值 gray8（选区恒二值不变量）。
   //   GL 不可用 → null（调用方走 CPU disc 回退）。
+  rasterizeMaskStroke(cs: NonNullable<StampCollect>): Uint8ClampedArray | null {
+    if (cs.maskPixels) return cs.maskPixels;
+    return this._glBoard?.rasterizeStampsToBytes(cs.stamps, cs.shape, cs.bx, cs.by, cs.bw, cs.bh) ?? null;
+  }
   rasterizeStampsToMask(cs: NonNullable<StampCollect>): { x: number; y: number; w: number; h: number; g: Uint8Array } | null {
     if (!this._glBoard || !cs.stamps.length || cs.bw <= 0 || cs.bh <= 0) return null;
     const px = this._glBoard.rasterizeStampsToBytes(cs.stamps, cs.shape, cs.bx, cs.by, cs.bw, cs.bh);
@@ -895,7 +895,7 @@ export class Board {
     );
   }
 
-  // 自由变换 commit 烤定用：GPU warp 源 → straight canvas（_bakeDown 注入；GL 失败=null，commit 不烤）。
+  // 自由变换 commit 烤定用：GPU warp 源 → straight canvas（_bakeDown 注入；GL 失败=null，保留浮层供重试）。
   glWarpBakeFn(): WarpBakeFn | null {
     if (!this._glBoard) return null;
     return (src, srcW, srcH, hinv, mode, bx, by, bw, bh) => this._glBoard!.warpToBytes(src, srcW, srcH, hinv, mode, bx, by, bw, bh);
@@ -914,24 +914,22 @@ export class Board {
     for (const src of float.sources) {
       const wp = sourceWarpMatrix(src, float.gizmoFrame as Parameters<typeof sourceWarpMatrix>[1], float.mesh as Parameters<typeof sourceWarpMatrix>[2]);
       if (!wp) continue;
-      const frame = float.gizmoFrame as Parameters<typeof sourceDestQuad>[1];
-      const quad = src.movesLayerMask && sourceDestQuad(src.rect, frame, float.mesh);
-      const maskMap = quad ? layerMaskMapOf(src.rect, quad) : null;
+      const maskMap = src.movesLayerMask ? float.maskMap ?? null : null;
       // 像素完美（rotsprite）：整数刚体态 → 裸 nearest 1×（逐字节，与 commit 置换快路一致）；
       //   真旋转/缩放 → EPX 放大平面 + nearest（shader 只见 mode 0 + 大纹理，无独立 mode）。
       if (smode === "rotsprite" && src.rotsprite) {
         const dq = sourceDestQuad(src.rect, float.gizmoFrame as Parameters<typeof sourceDestQuad>[1], float.mesh as Parameters<typeof sourceDestQuad>[2]);
         const rigid = dq ? integerRigidOf(src.rect, dq as Parameters<typeof integerRigidOf>[1]) : null;
         if (rigid) {
-          out.push({ layerId: src.layerId, srcW: src.rect.w, srcH: src.rect.h, hinv: wp.hinv, mode: 0, u8Plane: src.bytes, maskMap });
+          out.push({ layerId: src.layerId, srcW: src.rect.w, srcH: src.rect.h, hinv: wp.hinv, mode: 0, u8Plane: src.bytes, maskMap, wholeLayer: src.wholeLayer });
         } else {
-          out.push({ layerId: src.layerId, srcW: src.rotsprite.w, srcH: src.rotsprite.h, hinv: wp.hinv, mode: 0, u8Plane: src.rotsprite });
+          out.push({ layerId: src.layerId, srcW: src.rotsprite.w, srcH: src.rotsprite.h, hinv: wp.hinv, mode: 0, u8Plane: src.rotsprite, maskMap, wholeLayer: src.wholeLayer });
         }
         continue;
       }
       // spline（mode 3）需要系数平面（floating-transform.current() 在 spline 模式下附带）；缺了退 bicubic
       const m = (mode === 3 && !src.spline) ? 2 : mode;
-      out.push({ layerId: src.layerId, srcW: src.rect.w, srcH: src.rect.h, hinv: wp.hinv, mode: m, splinePlane: src.spline ?? null, u8Plane: src.bytes, maskMap });
+      out.push({ layerId: src.layerId, srcW: src.rect.w, srcH: src.rect.h, hinv: wp.hinv, mode: m, splinePlane: src.spline ?? null, u8Plane: src.bytes, maskMap, wholeLayer: src.wholeLayer });
     }
     return out;
   }

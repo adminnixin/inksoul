@@ -21,7 +21,6 @@ import type { Workpiece, CollectorComponent } from "./workpiece.ts";
 export interface FloatRect { x: number; y: number; w: number; h: number }
 export type FloatMesh = { x: number; y: number }[][];   // 2×2：[[TL,TR],[BL,BR]]（doc 坐标）
 export interface WorkpieceFloat {
-  movesLayerMask?: boolean;
   id: number;
   sourceLayerId: number;
   /** lift 时像素的 identity 位置（doc 坐标；内容紧 bbox）；reject 按此写回，不走 warp 采样器。
@@ -40,6 +39,7 @@ export interface FloatFrame { origin: FloatPt; ux: FloatPt; uy: FloatPt }
 export type TransformClass = "similarity" | "affine" | "projective";
 /** 共享 gizmo 的变换元数据（组 lift 多 float 共用一份；per-float dest quad 由 rect×单应性派生）。 */
 export interface FloatTransformMeta {
+  linkMasks?: boolean;
   gizmoFrame: FloatFrame;
   mesh: FloatMesh;
   meshN: number;
@@ -48,7 +48,12 @@ export interface FloatTransformMeta {
   usedClass?: TransformClass;   // 缺省视为 "similarity"（pristine lift / 旧测试播种）
 }
 export interface FloatState {
+  /** Full cut of source layers. Their original compositing rules must also apply during preview. */
+  wholeLayers?: boolean;
   floats: WorkpieceFloat[];
+  // Includes masked empty siblings in whole-group transforms. Never captured
+  // for a selection, an imported float or a copy.
+  masks?: { ids: number[]; rect: FloatRect };
   transform: FloatTransformMeta;
 }
 
@@ -60,6 +65,7 @@ export function cloneFloatMeta(t: FloatTransformMeta): FloatTransformMeta {
     mode: t.mode,
     uniformAspect: t.uniformAspect,
     usedClass: t.usedClass ?? "similarity",
+    linkMasks: t.linkMasks !== false,
   };
 }
 

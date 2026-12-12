@@ -21,7 +21,7 @@ import { makeCurveEditor, type CurveEditorHandle } from "./curve-editor.ts";   /
 import { curveFromGamma } from "../common/pressure-curve.ts";
 import type { AnimCurve } from "../common/anim-curve.ts";
 import { freehandToolForPreset } from "../brushes.ts";
-import { createBrushTrialPad } from "./brush-trial-pad.ts";
+import { createBrushTrialPad, type TrialReading } from "./brush-trial-pad.ts";
 
 // （brush-settings 的 class 名常量 2026-10-21 随模板搬进 src/vue-templates.ts）
 
@@ -79,6 +79,9 @@ export const BrushSettings = defineComponent({
       exportBrush: t("bs.exportBrush"), deleteBrush: t("bs.deleteBrush"), on: t("common.on"), off: t("common.off"),
       pressureCurve: t("bs.pressureCurve"), useCurve: t("bs.useCurve"), useGamma: t("bs.useGamma"),
       trialTitle: t("bs.trialTitle"), trialMode: t("bs.trialMode"), trialSample: t("bs.trialSample"),
+      sensorRaw: t("bs.sensorRaw"), sensorInput: t("bs.sensorInput"), sensorTilt: t("bs.sensorTilt"),
+      sensorTwist: t("bs.sensorTwist"), sensorTip: t("bs.sensorTip"), sensorIdle: t("bs.sensorIdle"),
+      sensorCount: t("bs.sensorCount"), pen: t("bs.sensorPen"), mouse: t("bs.sensorMouse"), touch: t("bs.sensorTouch"),
       trialFree: t("bs.trialFree"), trialCanvas: t("bs.trialCanvas"), trialClear: t("bs.trialClear"),
     };
     const showTrial = computed(() => freehandToolForPreset(props.draft.tool) !== null);
@@ -87,6 +90,9 @@ export const BrushSettings = defineComponent({
       ? { wash: L.wash, buildup: L.buildup, watercolor: L.watercolor }
       : { wash: L.wash, buildup: L.buildup });
     const overlap = computed(() => props.draft.compositeMode === "watercolor" && !canWatercolor.value ? "wash" : props.draft.compositeMode || "wash");
+    const reading = ref<TrialReading | null>(null);
+    const percent = (n: number | null) => n === null ? "—" : Math.round(n * 100) + "%";
+    const degrees = (n: number | null) => n === null ? "—" : n + "°";
     const trialCanvas = ref<HTMLCanvasElement | null>(null);
     const trialMode = ref<"sample" | "free">("sample");
     const curveRevision = ref(0);
@@ -94,7 +100,7 @@ export const BrushSettings = defineComponent({
 
     watch(trialCanvas, (canvas: HTMLCanvasElement | null) => {
       trialPad?.dispose();
-      trialPad = canvas ? createBrushTrialPad(canvas, props.trialColor) : null;
+      trialPad = canvas ? createBrushTrialPad(canvas, props.trialColor, value => { reading.value = value; }) : null;
       if (trialPad) {
         trialPad.update(toRaw(props.draft));
         trialPad.setMode(trialMode.value);
@@ -123,7 +129,7 @@ export const BrushSettings = defineComponent({
       if (shape.paperGrain === true) delete shape.paperGrain;
       else shape.paperGrain = true;
     };
-    return { quantizeSize, L, useCurve, dropCurve, showTrial, trialCanvas, trialMode, selectTrialMode, clearTrial, onCurveChange, toggleGrain, overlap, overlapModes };
+    return { quantizeSize, L, reading, percent, degrees, useCurve, dropCurve, showTrial, trialCanvas, trialMode, selectTrialMode, clearTrial, onCurveChange, toggleGrain, overlap, overlapModes };
   },
   render: VUE_RENDER.brushSettings,
 });

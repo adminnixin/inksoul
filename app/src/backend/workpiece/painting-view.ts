@@ -100,7 +100,12 @@ export class ViewLeaf {
     return this._bounds.b;
   }
 
-  residentBytes(): number { return this.pixels.byteUsage; }
+  residentBytes(counted?: Set<ArrayBufferLike>): number {
+    const storage = this.mask?.buffer;
+    if (!storage || counted?.has(storage)) return this.pixels.byteUsage;
+    counted?.add(storage);
+    return this.pixels.byteUsage + storage.byteLength;
+  }
 
   get bboxX(): number { return this._contentBounds()?.x ?? 0; }
   get bboxY(): number { return this._contentBounds()?.y ?? 0; }
@@ -356,7 +361,8 @@ export class PaintingView {
   get maxLayers(): number {
     const leaves = flattenViewLeaves(this.layers);
     let resident = 0;
-    for (const l of leaves) resident += l.residentBytes();
+    const counted = new Set<ArrayBufferLike>();
+    for (const l of leaves) resident += l.residentBytes(counted);
     return computeMaxLayers(leaves.length, resident, this._memBudgetBytes ?? layerByteBudget());
   }
 }

@@ -87,7 +87,7 @@ try {
   if (!url) {
     const allocator = createServer(); allocator.listen(0, '127.0.0.1'); await once(allocator, 'listening');
     const port = allocator.address().port; await new Promise(done => allocator.close(done));
-    preview = spawn(process.execPath, ['scripts/dev-server.mjs'], { cwd: app, env: { ...process.env, PORT: String(port) }, windowsHide: true });
+    preview = spawn(process.execPath, ['scripts/dev-server.mjs','--qa'], { cwd: app, env: { ...process.env, PORT: String(port) }, windowsHide: true });
     await Promise.race([once(preview.stdout, 'data'), once(preview, 'exit').then(([code]) => { throw new Error('Preview exited ' + code); })]);
     url = 'http://127.0.0.1:' + port + '/';
   }

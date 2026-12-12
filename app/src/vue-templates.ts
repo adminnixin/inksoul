@@ -32,11 +32,17 @@ export const RACK_SHEET_TEMPLATE = `
             :aria-pressed="f === effectiveFolder" @click="selectFolder(f)">{{ folderLabel(f) }}</button>
         </div>
         <div class="brush-rack-grid">
-          <div v-for="b in tiles" :key="b.id" class="brush-rack-tile" role="button" :tabindex="0"
-            :aria-pressed="b.id === activeId" @click="selectBrush(b.id)">
-            <div class="brush-rack-tile-preview" :style="tileStyle(b)"></div>
-            <span class="brush-rack-tile-name">{{ b.name }}</span>
-            <button type="button" class="brush-rack-tile-edit" :title="L.edit" @click.stop="editBrush(b.id)"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#more"/></svg></button>
+          <div v-for="b in tiles" :key="b.id" class="brush-rack-tile" :class="{selected: b.id === activeId}">
+            <button type="button" class="brush-rack-pick" :title="previewHint(b)" :aria-label="previewHint(b)"
+              :aria-pressed="b.id === activeId" @click="selectBrush(b.id)">
+              <canvas class="brush-rack-tile-preview" width="288" height="90" :data-brush="b.id" aria-hidden="true"></canvas>
+              <span class="brush-rack-meta">
+                <span class="brush-rack-nib" aria-hidden="true" :style="tileStyle(b)"></span>
+                <span class="brush-rack-tile-name">{{ b.name }}</span>
+                <span class="brush-rack-size">{{ sizeLabel(b) }}</span>
+              </span>
+            </button>
+            <button type="button" class="brush-rack-tile-edit" :aria-label="L.edit + ' ' + b.name" :title="L.edit" @click.stop="editBrush(b.id)"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#more"/></svg></button>
           </div>
         </div>
       </template>
@@ -80,6 +86,12 @@ export const LAYER_ROW_TEMPLATE = `
       <button v-if="isGroup" type="button" class="layer-folder" data-op="view" :title="collapsed ? L.expandGroup : L.collapseGroup"
         @click="toggleCollapse" v-html="collapsed ? FOLDER_CLOSED : FOLDER_OPEN"></button>
 
+      <template v-if="!isGroup && !renaming">
+        <button type="button" class="layer-thumb art-thumb" :title="L.paintImage" :aria-label="L.paintImage + ' · ' + layer.name"
+          :aria-pressed="active && !layer.editingMask" @click.stop="onRowClick"><canvas ref="artThumb" width="48" height="48"></canvas></button>
+        <button v-if="layer.hasMask" type="button" class="layer-thumb mask-thumb" data-op="content" :title="L.paintMask"
+          :aria-label="L.paintMask + ' · ' + layer.name" :aria-pressed="layer.editingMask" @click.stop="editMask"><canvas ref="maskThumb" width="48" height="48"></canvas></button>
+      </template>
       <input v-if="renaming" type="text" class="layer-name-input" data-op="content" :value="layer.name"
         @click.stop @blur="onRenameCommit" @keydown="onRenameKey" />
       <span v-else class="layer-name" :data-op="active ? 'content' : null" @click="onNameClick">{{ layer.name }}<span v-if="isGroup && collapsed" class="layer-group-count"> ({{ childLeafCount }})</span></span>
@@ -121,6 +133,7 @@ export const LAYER_ROW_TEMPLATE = `
 
         <hr class="menu-sep" />
         <button v-if="!isGroup" class="menu-item menu-item-with-icon" type="button" :disabled="!canMergeDown" @click="act('mergeDown')"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#merge-layer-down"/></svg><span class="menu-item-label">{{ L.mergeDown }}</span></button>
+        <button v-if="!isGroup" class="menu-item" type="button" @click="act('paintMask')">{{ layer.hasMask ? L.paintMask : L.addMask }}</button>
         <button v-if="!isGroup" class="menu-item" type="button" @click="act('grayMask')">{{ L.grayMask }}</button>
         <button v-if="layer.hasMask" class="menu-item" type="button" @click="act('loadMaskSelection')">{{ L.loadMaskSelection }}</button>
         <button v-if="!isGroup" class="menu-item menu-item-with-icon" type="button" :disabled="!hasPx" @click="act('explodeColors')"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#separate-colors"/></svg><span class="menu-item-label">{{ L.explodeColors }}</span></button>
@@ -176,6 +189,18 @@ export const BRUSH_SETTINGS_TEMPLATE = `
           <button type="button" :aria-pressed="trialMode === 'free'" @click="selectTrialMode('free')">{{ L.trialFree }}</button>
         </div>
         <button v-if="trialMode === 'free'" type="button" class="brush-trial-clear" @click="clearTrial">{{ L.trialClear }}</button>
+      </div>
+      <div v-if="trialMode === 'free'" class="trial-sensors" :title="L.sensorTip">
+        <template v-if="reading">
+          <div class="trial-axis"><span>{{ L.sensorRaw }}</span><i><b :style="{width:percent(reading.raw || 0)}"></b></i><strong>{{ percent(reading.raw) }}</strong></div>
+          <div class="trial-axis"><span>{{ L.sensorInput }}</span><i><b :style="{width:percent(reading.input)}"></b></i><strong>{{ percent(reading.input) }}</strong></div>
+          <div class="trial-angles" v-if="reading.device === 'pen'">
+            <span>{{ L.sensorTilt }} {{ degrees(reading.tiltX) }} / {{ degrees(reading.tiltY) }}</span>
+            <span>{{ L.sensorTwist }} {{ degrees(reading.twist) }}</span>
+          </div>
+          <div class="trial-angles"><span>{{ L[reading.device] }} · {{ L.sensorCount }} {{ reading.samples }}</span><span>{{ L.sensorIdle }} {{ reading.stationary }}</span></div>
+        </template>
+        <span v-else>{{ L.sensorTip }}</span>
       </div>
     </section>
 

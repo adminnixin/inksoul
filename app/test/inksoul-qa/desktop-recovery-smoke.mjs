@@ -4,17 +4,16 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rename, writeFile } from "node:fs/promises";
-import { createServer } from "node:net";
 import { basename, dirname, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { chromium } from "playwright";
+import { nextPort, connectWebView } from './webview-session.mjs';
 import { APP_NS, INKSOUL_VERSION } from "../../src/config.ts";
 import { ensureZipLoaded } from "../zip-node.mjs";
 import { installDomParserShim } from "../xml-shim.mjs";
 
 const root = resolve(import.meta.dirname, "../..");
-const out = resolve(process.env.QA_OUT || resolve(root, "../artifacts/m1-4/recovery"));
-const executable = resolve(process.env.INKSOUL_EXE || resolve(root, "src-tauri/target/release/inksoul.exe"));
+const out = resolve(process.env.QA_OUT || resolve(root, "../.cache/desktop-qa/recovery"));
+const executable = resolve(process.env.INKSOUL_EXE || resolve(root, "src-tauri/target/debug/inksoul.exe"));
 await mkdir(out, { recursive: true });
 const profiles = resolve(root, "../.cache/desktop-qa");
 await mkdir(profiles, { recursive: true });
@@ -54,22 +53,13 @@ const closeRequest = () => native("desktop-window.ps1", "-Action", "close");
 const idle = () => page.waitForFunction(() => !window.__wpProbe.session.saving);
 
 async function launch() {
-  const socket = createServer();
-  await new Promise(done => socket.listen(0, "127.0.0.1", done));
-  const { port } = socket.address();
-  await new Promise(done => socket.close(done));
+  const port = await nextPort();
   proc = spawn(executable, [], {
     cwd: dirname(executable), windowsHide: true, stdio: ["ignore", "ignore", "pipe"],
     env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: profile, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` },
   });
   proc.stderr.on("data", data => process.stderr.write(data));
-  const endpoint = `http://127.0.0.1:${port}`;
-  for (let attempt = 0; ; attempt++) {
-    if (proc.exitCode !== null || attempt >= 100) throw new Error("WebView2 did not start");
-    if (await fetch(`${endpoint}/json/version`).then(response => response.ok).catch(() => false)) break;
-    await delay(250);
-  }
-  browser = await chromium.connectOverCDP(endpoint);
+  browser = await connectWebView(proc, port);
   const context = browser.contexts()[0];
   page = context.pages()[0] || await context.waitForEvent("page");
   page.setDefaultTimeout(15000);

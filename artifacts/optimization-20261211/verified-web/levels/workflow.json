@@ -1,0 +1,48 @@
+{
+  "browser": "159.0.4402.55",
+  "build": "f038f6c77b3b",
+  "sourceSha256": "a9dbf111588fe25a29a3baa883f05c32a3a87596f94d4712d5764baa6bde758d",
+  "width": 640,
+  "height": 640,
+  "target": "铜色",
+  "targetBounds": {
+    "x": 22,
+    "y": 62,
+    "w": 306,
+    "h": 399
+  },
+  "params": {
+    "black": 42,
+    "gamma": 0.78,
+    "white": 238
+  },
+  "wholeLayerNontransparent": 78920,
+  "selectedNontransparent": 71485,
+  "selectedTotal": 402165,
+  "changedLayerPixels": 70362,
+  "changedCompositePixels": 36464,
+  "selectionSha256": "80319b577c671bb6611dfa4eb716c4279ba4b45485864d8f5f588634533e9018",
+  "neutralDisplay": {
+    "pixels": 451,
+    "maxChannel": 1
+  },
+  "previewVsCommit": {
+    "pixels": 447,
+    "maxChannel": 1
+  },
+  "oraSha256": "ca4d18a5eafa4b0cb3a1f7f05ad58b77e41627af331a3b479c16a91cb370ae0c",
+  "pngSha256": "34d51639eb18de47291e86910b89293efa8ed8c818579ba7f46c126c8a317dfe",
+  "psdSha256": "e584f3574faee587756295fe8f11e7d11bf2e6fe5ca7e55421710a6fa9c858a0",
+  "compositeRgbaSha256": "ea463d22848c0ea181eba5915ad8024c440c6f87c7c3cd750097b39d2e295acd",
+  "checks": [
+    "The existing HSB filter keeps its final slider event when Apply is clicked in the same event loop turn",
+    "Whole-layer histogram matches the nontransparent source distribution; committed RGB, alpha and every other layer match the independent reference",
+    "Black and white points cannot cross; Reset, Cancel and an identity Apply preserve the artwork and existing redo",
+    "Linear and logarithmic charts match all 256 independently counted bins; switching scale does not change the painted preview",
+    "Masked copper preview matches the committed display within one channel level; one undo and one redo restore the exact document pixels, masks, clipping and selection",
+    "Real PNG and ORA downloads preserve the composite. Opening the saved ORA in a fresh browser context preserves the full layer tree and both masks",
+    "A selection missing the title layer reports zero samples, retains its pixels and leaves redo available",
+    "The 360px-wide panel fits the viewport and accepts exact numeric input without horizontal scrolling"
+  ],
+  "errors": []
+}

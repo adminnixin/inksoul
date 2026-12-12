@@ -1,0 +1,106 @@
+{
+  "scene": "texture",
+  "browser": "159.0.4402.55",
+  "bundle": "f038f6c77b3b61b0feb9b31615a87d6776d900919102d8ea0d2c299fe257a421",
+  "css": "652a5b5d23804eef976930102ca183f66c2d00ddee594c3f1f7e5c69cb9e60d9",
+  "requestedSeconds": 180,
+  "history": [
+    {
+      "elapsedMs": 845,
+      "strokes": 1,
+      "browserWorkingSetMiB": 2608,
+      "heapMiB": 13,
+      "backingMiB": 324
+    },
+    {
+      "elapsedMs": 30489,
+      "strokes": 23,
+      "browserWorkingSetMiB": 2360,
+      "heapMiB": 13,
+      "backingMiB": 160
+    },
+    {
+      "elapsedMs": 60553,
+      "strokes": 45,
+      "browserWorkingSetMiB": 2440,
+      "heapMiB": 11,
+      "backingMiB": 174
+    },
+    {
+      "elapsedMs": 91589,
+      "strokes": 68,
+      "browserWorkingSetMiB": 2440,
+      "heapMiB": 11,
+      "backingMiB": 190
+    },
+    {
+      "elapsedMs": 121448,
+      "strokes": 90,
+      "browserWorkingSetMiB": 2467,
+      "heapMiB": 13,
+      "backingMiB": 208
+    },
+    {
+      "elapsedMs": 151272,
+      "strokes": 112,
+      "browserWorkingSetMiB": 2571,
+      "heapMiB": 14,
+      "backingMiB": 281
+    },
+    {
+      "elapsedMs": 181059,
+      "strokes": 133,
+      "browserWorkingSetMiB": 2507,
+      "heapMiB": 13,
+      "backingMiB": 240
+    }
+  ],
+  "saves": [
+    {
+      "at": 60554,
+      "bytes": 27629111,
+      "ms": 3328
+    },
+    {
+      "at": 121449,
+      "bytes": 28288631,
+      "ms": 3208
+    }
+  ],
+  "strokes": 133,
+  "elapsedMs": 180554,
+  "frameMs": {
+    "count": 10740,
+    "p50": 16.7,
+    "p95": 17,
+    "p99": 19.3,
+    "max": 323.3
+  },
+  "inputToNextFrameMs": {
+    "count": 1330,
+    "p50": 0.2,
+    "p95": 15.6,
+    "p99": 63.1,
+    "max": 136.6
+  },
+  "longTasksMs": {
+    "count": 19,
+    "p50": 77,
+    "p95": 136,
+    "p99": 136,
+    "max": 136
+  },
+  "sampledPeakMiB": 2608,
+  "afterIdleGc": {
+    "heapMiB": 10,
+    "backingMiB": 77,
+    "browserWorkingSetMiB": 2363
+  },
+  "recovery": {
+    "tree": "cfe0a1aca8209a2c6abf6bf295f8bc7e4069a813f2561d8f23726395267442ff",
+    "composite": "40dd8cdf2639391c6621fbd3a987a6d9f3187e7ab76c60d4aa1b8ac0f68eea0b",
+    "pixelDifferences": 0,
+    "source": "automatic IndexedDB snapshot",
+    "freshProfile": true
+  }
+}

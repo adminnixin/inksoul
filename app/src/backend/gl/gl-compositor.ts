@@ -13,7 +13,8 @@ import type { BlendMode, SourceKind } from "./blend-glsl.ts";
 import type { IndexTexture } from "./gpu-tile-pool.ts";
 import type { Gl2Port, Gl2Texture, Gl2TexSource, Gl2TileArena, PooledFBO, FBOPrec } from "../../common/gl2-port.ts";
 import type { DirtyRect } from "../../common/dirty-rects.ts";
-import type { MaskPixelMap } from "../../common/mask-pixel-map.ts";
+import { WARP_MASK } from "./blend-glsl.ts";
+import { maskMatrix, type MaskPixelMap } from "../../common/mask-pixel-map.ts";
 
 // 铺一个颜色（增量合成时只把那几块铺底；1-4d 第 6 条）。
 const FILL_FRAG = `#version 300 es
@@ -24,6 +25,7 @@ void main(){ o = u_color; }`;
 
 // live 描边 overlay（活动叶层叠加）：直值纹理 + doc 坐标 bbox + 不透明度/擦除/锁α/选区蒙版。
 export interface OverlayDesc {
+  maskGray?: number;
   tex: Gl2TexSource;
   opacity: number;
   erase: boolean;
@@ -34,8 +36,10 @@ export interface OverlayDesc {
   replace?: boolean;      // 区域 overlay（2026-09-18）：bbox 内直接替换 base（W 已含一切；opacity/erase/lockAlpha/sel 均忽略）
 }
 // 自由变换浮层 = GPU warp 输入：未 warp 源纹理 + 逆单应性 Hinv（doc→源单位方格）+ sampleMode。
-//   在源层 z 之上 source-over α=1，忽略源层 mode/opacity（与 overlay 不同——overlay 随层）。
+// Whole layers are warped on transparent paper before a regular layer pass.
+// A partial selection or a new floating copy keeps its separate overlay pass.
 export interface FloatDesc {
+  wholeLayer?: boolean;
   maskMap?: MaskPixelMap | null;
   tex: Gl2Texture;        // 源纹理（未 warp，直值，srcW×srcH，常驻——拖动中只换 hinv）
   srcW: number; srcH: number;
@@ -201,26 +205,24 @@ uniform int u_mode;            // 0=nearest 1=bilinear 2=bicubic
 uniform int u_clip;            // 1=裁到基底浮层
 uniform sampler2D u_baseTex;   // 基底浮层源纹理（已驻留）
 uniform sampler2D u_mask, u_baseMask;
-uniform mat3 u_maskInverse;
+uniform mat3 u_maskInverse, u_baseMaskInverse;
 uniform int u_hasMask, u_hasBaseMask;
 uniform vec2 u_baseSize;
 uniform mat3 u_baseHinv;
 uniform int u_baseMode;
 out vec4 o;
 ${WARP_FUNCS}
+${WARP_MASK}
 void main(){
   vec4 dst = texture(u_dst, v_uv);                   // 直值 (Cd, ad)（S7：累积器 straight）
   vec2 docXY = v_uv * u_docSize;                     // dst 像素中心（fragment 中心 → +0.5 自带）
   vec4 s = warpSample(u_src, u_srcSize, u_Hinv, u_mode, docXY);   // 直值
-  if (u_hasMask == 1) {
-    vec2 maskUV = ((u_maskInverse * vec3(floor(docXY), 1.0)).xy + vec2(0.5)) / u_docSize;
-    if (all(greaterThanEqual(maskUV, vec2(0))) && all(lessThan(maskUV, vec2(1)))) s.a *= texture(u_mask, maskUV).r;
-  }
+  if (u_hasMask == 1) s.a *= warpMask(u_mask, u_maskInverse, u_mode, docXY);
   if (u_clip == 1 && s.a > 0.0){                     // 裁到基底浮层 warp 后 alpha（clip 链共基底也对）
     // 早退：s.a==0（quad 外/透明）时 s.a*=baseA 恒 0，无须算基底 16-tap bicubic gather（perf-optimization-backlog §3）。
     float baseA = warpSample(u_baseTex, u_baseSize, u_baseHinv, u_baseMode, docXY).a;
     s.a *= baseA;
-    if (u_hasBaseMask == 1) s.a *= texture(u_baseMask, v_uv).r;
+    if (u_hasBaseMask == 1) s.a *= warpMask(u_baseMask, u_baseMaskInverse, u_baseMode, docXY);
   }
   float ao = s.a + dst.a * (1.0 - s.a);              // source-over（直值存储：预乘空间合成后归一）
   vec3 Po = s.rgb * s.a + dst.rgb * dst.a * (1.0 - s.a);
@@ -400,7 +402,7 @@ export class GLCompositor {
     mode: BlendMode, opacity: number, clipIndex: IndexTexture | null,
     acc: Acc, docW: number, docH: number, overlay: OverlayDesc | null = null,
     clipTex: Gl2TexSource | null = null,   // 非空 = clip 蒙版改采这张 doc 尺寸 2D 纹理（live 中的 merged 基底）
-    mask?: Gl2Texture,
+    mask?: Gl2Texture, warped?: FloatDesc,
   ): void {
     this.stats.passes++;
     const key = this._ensureProgram(mode, srcKind, overlay && !overlay.erase ? overlay.blendMode : "source-over");
@@ -422,9 +424,11 @@ export class GLCompositor {
       uniforms: {
         u_docSize: [docW, docH],
         u_opacity: opacity,
-        u_hasMask: mask ? 1 : 0,
+        u_hasMask: !mask ? 0 : warped?.maskMap ? 2 : 1,
+        ...(warped?.maskMap && { u_maskInverse: maskMatrix(warped.maskMap), u_maskSampling: warped.mode }),
         u_hasClip: (clipIndex || clipTex) ? 1 : 0,
         u_clipMode: clipTex ? 1 : 0,
+        u_ovMaskGray: overlay?.maskGray ?? -1,
         u_overlayOpacity: overlay ? overlay.opacity : 1,
         u_overlayErase: overlay && overlay.erase ? 1 : 0,
         u_ovOrigin: [overlay ? overlay.ox : 0, overlay ? overlay.oy : 0],
@@ -453,7 +457,8 @@ export class GLCompositor {
       u_mode: f.mode,
       u_clip: clipBase ? 1 : 0,
       u_hasMask: mask ? 1 : 0, u_hasBaseMask: baseMask ? 1 : 0,
-      u_maskInverse: [...(f.maskMap ?? [1, 0, 0, 0, 1, 0]), 0, 0, 1],
+      u_maskInverse: maskMatrix(f.maskMap),
+      u_baseMaskInverse: maskMatrix(clipBase?.maskMap),
     };
     if (clipBase) {
       uniforms.u_baseSize = [clipBase.srcW, clipBase.srcH];

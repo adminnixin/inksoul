@@ -1,0 +1,37 @@
+name: InkSoul checks
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  painting:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: app
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci --no-fund --no-audit
+      - run: npm run test:fixtures
+      - run: npm run build
+      - run: npm run test:kernel
+      - run: npm run test:full
+      - run: npm run test:web:release
+      - name: Brush, save, layers, masks, transforms and simulated AI in Edge
+        run: npm run test:web:core
+      - name: Run native tests with packaged front-end assets
+        run: |
+          node scripts/prepare-desktop.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --manifest-path src-tauri/Cargo.toml

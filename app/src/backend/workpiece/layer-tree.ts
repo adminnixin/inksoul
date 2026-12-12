@@ -14,7 +14,7 @@
 // 注意 recorded 步的根快照含 activeId → undo/redo 会把焦点带回该步当时的位置（v1 各 operator
 // 手工 setActiveById 的行为在 v2 下由根快照天然给出）。
 
-import type { RecordData } from "./undo-stack.ts";
+import type { ByteScan, RecordData } from "./undo-stack.ts";
 import type { Workpiece, CollectorComponent } from "./workpiece.ts";
 import type { LayerTiles, Rect } from "./layer-tiles.ts";
 import { LayerPixels } from "../tiles/tile-layer.ts";
@@ -53,6 +53,24 @@ function comparePath(a: readonly number[], b: readonly number[]): number {
 export type LayerPropKey = "name" | "visible" | "opacity" | "mode" | "clippingMask" | "lockAlpha";
 
 interface TreeRecord { json: TreeJson }
+interface MaskPatch {
+  id: number; x: number; y: number; w: number; h: number; data: Uint8Array;
+  active: number | null;
+}
+
+// Capture only the previous coverage in a stroke's bounding box. Immutable
+// full planes remain safe to share across duplicates and frozen ORA writes.
+function patchMask(plane: Uint8Array, stride: number, patch: MaskPatch, active: number | null) {
+  const { x, y, w, h, data } = patch;
+  const before = new Uint8Array(data.length);
+  for (let v = 0; v < h; v++) {
+    const start = (v+y) * stride + x;
+    before.set(plane.subarray(start, start+w), v*w);
+  }
+  const mask = plane.slice();
+  for (let v = 0; v < h; v++) mask.set(data.subarray(v*w, (v+1)*w), (v+y)*stride+x);
+  return { mask, inverse: { id:patch.id, x, y, w, h, data:before, active } };
+}
 /** _locate 的返回：节点所在的 children 数组 + 同级 index + 根到该节点的 index 路径。 */
 interface Loc { parentArr: TreeNode[]; parentGroup: TreeGroup | null; index: number; path: number[] }
 
@@ -62,6 +80,7 @@ export class LayerTree implements CollectorComponent {
   private _tiles: LayerTiles;
   private _json: TreeJson;
   private _collectedRoot: TreeJson | null = null;
+  private _collectedMask: MaskPatch | null = null;
   private _nextId: number;
   private _maxLeaves: () => number;
 
@@ -399,13 +418,34 @@ export class LayerTree implements CollectorComponent {
     return true;
   }
 
-  transformMask(id: number, map: MaskPixelMap): void {
+  paintMask(id: number, x: number, y: number, w: number, h: number, data: Uint8Array): void {
     const old = this.leafById(id)?.mask;
-    if (!old) return;
-    const { width, height } = this._json;
+    const { width, height, activeId } = this._json;
+    if (!old || ![x, y, w, h].every(Number.isInteger) || x < 0 || y < 0 || w <= 0 || h <= 0 ||
+        x+w > width || y+h > height || data.length !== w*h) throw new Error("Invalid layer mask patch");
+    const single = !this._collectedRoot;
     const next = this._clone(this._json);
     const loc = this._locate(next.nodes, id)!;
-    (loc.parentArr[loc.index] as TreeLeaf).mask = remapGray8(old, width, height, map);
+    const {mask, inverse} = patchMask(old, width, {id,x,y,w,h,data,active:activeId}, activeId);
+    (loc.parentArr[loc.index] as TreeLeaf).mask = mask;
+    this._swapRoot(next);
+    // Compound tokens must still capture all other changes to this tree.
+    if (single) this._collectedMask = inverse;
+  }
+
+  transformMasks(ids: readonly number[], map: MaskPixelMap, nearest = false): void {
+    const { width, height } = this._json;
+    const next = this._clone(this._json);
+    const transformed = new Map<Uint8Array, Uint8Array>();
+    for (const id of ids) {
+      const loc = this._locate(next.nodes, id);
+      if (!loc) throw new Error("Missing mask owner");
+      const leaf = loc.parentArr[loc.index] as TreeLeaf;
+      if (!leaf.mask) throw new Error("Missing layer mask");
+      const old = leaf.mask;
+      if (!transformed.has(old)) transformed.set(old, remapGray8(old, width, height, map, nearest));
+      leaf.mask = transformed.get(old)!;
+    }
     this._swapRoot(next);
   }
 
@@ -461,23 +501,57 @@ export class LayerTree implements CollectorComponent {
 
   sealRecord(): RecordData | null {
     if (!this._collectedRoot) return null;
+    if (this._collectedMask) {
+      const patch = this._collectedMask;
+      this._releaseRoot(this._collectedRoot);
+      this._collectedRoot = null;
+      this._collectedMask = null;
+      return patch;
+    }
     const r: TreeRecord = { json: this._collectedRoot };
     this._collectedRoot = null;
     return r;
   }
   swapRecord(data: RecordData): RecordData {
-    const r = data as TreeRecord;
+    const r = data as TreeRecord | MaskPatch;
+    if (!("json" in r)) {
+      const next = this._clone(this._json);
+      const loc = this._locate(next.nodes, r.id);
+      if (!loc) throw new Error("Missing mask during undo");
+      const leaf = loc.parentArr[loc.index] as TreeLeaf;
+      if (!leaf.mask) throw new Error("Missing mask during undo");
+      const {mask, inverse} = patchMask(leaf.mask, next.width, r, next.activeId);
+      leaf.mask = mask;
+      next.activeId = r.active;
+      this._json = next; // unchanged tile ownership
+      return inverse;
+    }
     const cur = this._json;
     this._json = r.json;
     return { json: cur };   // 根交换 = 所有权移交，计数不动
   }
-  recordBytes(data: RecordData): number {
+  recordBytes(data: RecordData, scan?: ByteScan): number {
+    const record = data as TreeRecord | MaskPatch;
+    if (!("json" in record)) return record.data.byteLength + 64;
+    let counted = scan?.get(this);
+    if (!counted) {
+      const live = new Set<ArrayBufferLike>();
+      this.eachLeaf(leaf => { if (leaf.mask) live.add(leaf.mask.buffer); });
+      scan?.set(this, live);
+      counted = live;
+    }
     let n = 0;
-    this._eachNode((data as TreeRecord).json.nodes, node => { n += 256 + (isGroupNode(node) ? 0 : node.mask?.byteLength ?? 0); });
+    this._eachNode(record.json.nodes, node => {
+      n += 256;
+      if (isGroupNode(node) || !node.mask || counted.has(node.mask.buffer)) return;
+      counted.add(node.mask.buffer);
+      n += node.mask.buffer.byteLength;
+    });
     return n + 256;
   }
   disposeRecord(data: RecordData): void {
-    this._releaseRoot((data as TreeRecord).json);
+    const record = data as TreeRecord | MaskPatch;
+    if ("json" in record) this._releaseRoot(record.json);
   }
 
   // ── 内部 ──
@@ -485,6 +559,7 @@ export class LayerTree implements CollectorComponent {
   private _swapRoot(next: TreeJson): void {
     this._wp._componentWrite(this);
     this._acquireRoot(next);
+    this._collectedMask = null;
     if (this._collectedRoot === null) {
       this._collectedRoot = this._json;      // 令牌前原件进 collector（引用保持，计数不动）
     } else {

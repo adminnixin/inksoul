@@ -16,7 +16,7 @@ let _floatIdCounter = 1;
 
 // leaf ∩ selection → 浮层像素（trim 到非透明内容紧 bbox；不足 2×2 → null，v232 误触级别）。
 // sel=null = 隐式整层全选（fallbackFullLayer）。纯读，不动 leaf。
-export function extractFloatPixels(leaf: ViewLeaf, sel: Selection | null): WorkpieceFloat | null {
+export function extractFloatPixels(leaf: ViewLeaf, sel: Selection | null, allowTiny = false): WorkpieceFloat | null {
   const content = leaf.pixels.contentBounds(true);
   if (!content) return null;
   // 选区可能跨内容框外；clip 到交集
@@ -46,7 +46,7 @@ export function extractFloatPixels(leaf: ViewLeaf, sel: Selection | null): Workp
   }
   if (mxX < mnX || mxY < mnY) return null;             // 选区内全透明
   const tw = mxX - mnX + 1, th = mxY - mnY + 1;
-  if (tw * th < 4) return null;                        // 不足 2×2
+  if (!allowTiny && tw * th < 4) return null;                        // 不足 2×2
   let trimmed = src;
   if (tw !== w || th !== h) {
     trimmed = new Uint8ClampedArray(tw * th * 4);

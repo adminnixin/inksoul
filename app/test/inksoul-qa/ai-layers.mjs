@@ -1,20 +1,19 @@
-// Exercise the release WebView2 and native file dialogs. Only the AI transport
+// Exercise the QA WebView2 and native file dialogs. Only the AI transport
 // gets controlled replies in this disposable profile. No production test mode.
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { basename, dirname, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { nextPort, connectWebView } from './webview-session.mjs';
 import { APP_NS, INKSOUL_VERSION } from '../../src/config.ts';
 import { unzipSync } from '../../vendor/fflate/fflate.esm.js';
 import { ensureZipLoaded } from '../zip-node.mjs';
 import { installDomParserShim } from '../xml-shim.mjs';
 
 const root = resolve(import.meta.dirname, '../..');
-const exe = resolve(process.env.INKSOUL_EXE || resolve(root, 'src-tauri/target/release/inksoul.exe'));
-const out = resolve(process.env.QA_OUT || resolve(root, '../artifacts/m2-1'));
+const exe = resolve(process.env.INKSOUL_EXE || resolve(root, 'src-tauri/target/debug/inksoul.exe'));
+const out = resolve(process.env.QA_OUT || resolve(root, '../.cache/desktop-qa/ai'));
 const scratch = resolve(root, '../.cache/desktop-qa');
 await Promise.all([mkdir(scratch, { recursive: true }), mkdir(out, { recursive: true })]);
 const run = await mkdtemp(resolve(scratch, 'ai-'));
@@ -45,21 +44,13 @@ async function snapshot() {
   return drawing(Uint8Array.from(bytes));
 }
 async function launch() {
-  const server = createServer();
-  await new Promise(res => server.listen(0, '127.0.0.1', res));
-  const port = server.address().port;
-  await new Promise(res => server.close(res));
+  const port = await nextPort();
   proc = spawn(exe, [], { windowsHide: true, cwd: dirname(exe), stdio: 'ignore',
     env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: resolve(run, 'profile'),
       WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: '--remote-debugging-port=' + port } });
-  const cdp = 'http://127.0.0.1:' + port;
-  for (let i = 0; i < 125; i++) {
-    if (proc.exitCode !== null) throw new Error('InkSoul exited during startup');
-    try { if ((await fetch(cdp + '/json/version')).ok) break; } catch {}
-    await new Promise(res => setTimeout(res, 200));
-  }
-  browser = await chromium.connectOverCDP(cdp);
-  page = browser.contexts()[0].pages()[0];
+  browser = await connectWebView(proc, port);
+  const context = browser.contexts()[0];
+  page = context.pages()[0] || await context.waitForEvent('page');
   page.setDefaultTimeout(15000);
   page.on('pageerror', e => report.pageErrors.push(e.message));
   page.on('request', r => {
@@ -163,7 +154,7 @@ try {
     catch (e) { return String(e); }
   });
   assert.equal(nativeCheck, 'cancelled');
-  check('Release WebView2 reaches the actual native reserve/cancel boundary');
+  check('QA WebView2 reaches the actual native reserve/cancel boundary');
   await installFixture(false);
   await page.locator('#oraFileInput').setInputFiles(resolve(root, 'test/fixtures/inksoul/two-layer.ora'));
   await page.waitForFunction(() => window.__wpProbe.session.dirty);

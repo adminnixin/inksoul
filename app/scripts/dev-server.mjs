@@ -11,6 +11,7 @@ const qa = process.argv.includes("--qa");
 // Explicit recovery mode serves the preserved M0 shell on the original origin.
 // It never rebuilds, overwrites source, or exposes the source-before directory.
 const recovery = process.argv.includes("--m0-recovery");
+if (qa && (desktop || recovery)) throw new Error("QA is only available on the local test server");
 const recoveryRoot = recovery ? realpathSync(resolve(root, "../artifacts/m1-1/source-before/app")) : null;
 const recoveryFiles = new Set(["/index.html", "/styles.css", "/theme-guard.js", "/manifest.webmanifest"]);
 if (recoveryRoot) {
@@ -38,6 +39,8 @@ const server = createServer((req, res) => {
   if (pathname === "/") pathname = "/index.html";
   if (parts.length > 1 ? !dirs.has(parts[0]) : pathname !== "/index.html" && !rootExtensions.has(extname(pathname))) return finish(404, "Not found");
   const servingRoot = recoveryRoot && recoveryFiles.has(pathname) ? recoveryRoot : root;
+  if (qa && pathname === "/index.html") pathname = "/.qa/index.html";
+  if (qa && pathname === "/dist/build-meta.json") pathname = "/.qa/build-meta.json";
   let file = resolve(servingRoot, `.${pathname}`);
   if (!file.startsWith(servingRoot + sep) || !existsSync(file) || !statSync(file).isFile()) return finish(404, "Not found");
   file = realpathSync(file);

@@ -84,7 +84,7 @@ export async function setGalleryOpen(open: boolean) {
     // implicit（QA 2026-08-21 P0）：这句是兜底保存，不是用户显式动作——boot 失败路径也会走到这里，
     //   无地模式下必须 no-op（saveNow 的 implicit 门），否则会在无用户手势时静默写用户磁盘文件
     //   （违反无地 spec §7.1「Alt+F4=不保存」拍板）。显式退出的保存在 exitCanvasToGallery 已做完。
-    editMode.applyPendingTransient();
+    if (editMode.applyPendingTransient() === false) return;
     if (session.dirty) await session.save({ implicit: true });
     await session.awaitCloudPushIdle();   // 等 cloud push 完，防 status race
     document.body.dataset.mode = "gallery";
@@ -93,7 +93,7 @@ export async function setGalleryOpen(open: boolean) {
     gallery.setView("files");     // setView 内含 reload
     updateIdbUsage();
   } else {
-    editMode.applyPendingTransient();
+    if (editMode.applyPendingTransient() === false) return;
     if (session.dirty) await session.save({ implicit: true });   // 同上：兜底非显式，无地必须 no-op
     els.galleryFull.classList.add("hidden");
     delete document.body.dataset.mode;

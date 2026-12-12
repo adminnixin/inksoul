@@ -18,13 +18,18 @@
 
 export type RecordData = unknown;                  // 纯数据；禁函数引用（ADR-0008 §2）
 
+// Per scan, never kept after an undo, redo or eviction. An immutable buffer
+// retained by multiple snapshots costs memory only once, and only if the
+// current document no longer needs it.
+export type ByteScan = Map<WorkpieceComponent, Set<ArrayBufferLike>>;
+
 export interface WorkpieceComponent {
   /** "layerTree" | "layerTiles" | … 开放集（onChange 事件的 kind）。 */
   readonly kind: string;
   /** 自反 swap：应用 data（undo 倒序调、redo 正序再调一次），返回反向包。同步、不失败。 */
   swapRecord(data: RecordData): RecordData;
   /** 配额估计（字节）。tile 按压缩后/refCount，规则沿旧栈。 */
-  recordBytes(data: RecordData): number;
+  recordBytes(data: RecordData, scan?: ByteScan): number;
   /** 驱逐/清栈/cancel 释放 record 持有的资源（tile 句柄引用计数 −1 等）。 */
   disposeRecord(data: RecordData): void;
 }
@@ -151,7 +156,8 @@ export class UndoStack implements StepSink {
   /** 全量重扫（压缩会让单步 usage 变，不缓存）。 */
   quotaUsage(): number {
     let sum = 0;
-    for (const s of this._steps) for (const e of s.entries) sum += e.c.recordBytes(e.data);
+    const scan: ByteScan = new Map();
+    for (const s of this._steps) for (const e of s.entries) sum += e.c.recordBytes(e.data, scan);
     return sum;
   }
 

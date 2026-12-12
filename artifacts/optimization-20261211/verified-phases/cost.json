@@ -1,0 +1,918 @@
+[
+  {
+    "count": 0,
+    "label": "open-0",
+    "wallMs": 250,
+    "longTasksMs": [
+      140
+    ],
+    "frames": 7,
+    "maxFrameGapMs": 150,
+    "meta": 365.390625
+  },
+  {
+    "count": 0,
+    "label": "down-0",
+    "wallMs": 48,
+    "longTasksMs": [],
+    "frames": 4,
+    "maxFrameGapMs": 26,
+    "meta": {
+      "readBytes": 262144
+    }
+  },
+  {
+    "count": 0,
+    "label": "open-1",
+    "wallMs": 175,
+    "longTasksMs": [
+      83
+    ],
+    "frames": 7,
+    "maxFrameGapMs": 91,
+    "meta": 365.390625
+  },
+  {
+    "count": 0,
+    "label": "down-1",
+    "wallMs": 49,
+    "longTasksMs": [],
+    "frames": 4,
+    "maxFrameGapMs": 24,
+    "meta": {
+      "readBytes": 262144
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-0",
+    "wallMs": 435,
+    "longTasksMs": [
+      69
+    ],
+    "frames": 26,
+    "maxFrameGapMs": 82,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 69.6,
+      "readPixelsMs": 59.2,
+      "readCalls": 1,
+      "asyncTailMs": 329.5
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-0",
+    "wallMs": 403,
+    "longTasksMs": [
+      340
+    ],
+    "frames": 6,
+    "maxFrameGapMs": 355,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 62.2,
+      "readPixelsMs": 55.7,
+      "readCalls": 1,
+      "asyncTailMs": 297.1
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-1",
+    "wallMs": 349,
+    "longTasksMs": [
+      300
+    ],
+    "frames": 6,
+    "maxFrameGapMs": 314,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 78.4,
+      "readPixelsMs": 61,
+      "readCalls": 1,
+      "asyncTailMs": 233.9
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-1",
+    "wallMs": 409,
+    "longTasksMs": [
+      69
+    ],
+    "frames": 24,
+    "maxFrameGapMs": 73,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 69,
+      "readPixelsMs": 58.8,
+      "readCalls": 1,
+      "asyncTailMs": 302.5
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-2",
+    "wallMs": 416,
+    "longTasksMs": [
+      70
+    ],
+    "frames": 23,
+    "maxFrameGapMs": 85,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 69.7,
+      "readPixelsMs": 58.5,
+      "readCalls": 1,
+      "asyncTailMs": 306.2
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-2",
+    "wallMs": 432,
+    "longTasksMs": [
+      376
+    ],
+    "frames": 6,
+    "maxFrameGapMs": 392,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 70.3,
+      "readPixelsMs": 58.3,
+      "readCalls": 1,
+      "asyncTailMs": 319.3
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-3",
+    "wallMs": 390,
+    "longTasksMs": [
+      342
+    ],
+    "frames": 7,
+    "maxFrameGapMs": 349,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 64.6,
+      "readPixelsMs": 48.9,
+      "readCalls": 1,
+      "asyncTailMs": 283.5
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-3",
+    "wallMs": 421,
+    "longTasksMs": [
+      74
+    ],
+    "frames": 24,
+    "maxFrameGapMs": 85,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 74.5,
+      "readPixelsMs": 60.3,
+      "readCalls": 1,
+      "asyncTailMs": 312
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-4",
+    "wallMs": 416,
+    "longTasksMs": [
+      66
+    ],
+    "frames": 24,
+    "maxFrameGapMs": 80,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 66.4,
+      "readPixelsMs": 53.1,
+      "readCalls": 1,
+      "asyncTailMs": 317.4
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-4",
+    "wallMs": 350,
+    "longTasksMs": [
+      301
+    ],
+    "frames": 6,
+    "maxFrameGapMs": 316,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 66.3,
+      "readPixelsMs": 52,
+      "readCalls": 1,
+      "asyncTailMs": 250
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-5",
+    "wallMs": 333,
+    "longTasksMs": [
+      288
+    ],
+    "frames": 5,
+    "maxFrameGapMs": 302,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 69.1,
+      "readPixelsMs": 53.2,
+      "readCalls": 1,
+      "asyncTailMs": 224.9
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-5",
+    "wallMs": 399,
+    "longTasksMs": [
+      69
+    ],
+    "frames": 22,
+    "maxFrameGapMs": 84,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 68.8,
+      "readPixelsMs": 54.9,
+      "readCalls": 1,
+      "asyncTailMs": 284.5
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-6",
+    "wallMs": 404,
+    "longTasksMs": [
+      67
+    ],
+    "frames": 24,
+    "maxFrameGapMs": 76,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 67.3,
+      "readPixelsMs": 53.8,
+      "readCalls": 1,
+      "asyncTailMs": 302
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-6",
+    "wallMs": 359,
+    "longTasksMs": [
+      303
+    ],
+    "frames": 7,
+    "maxFrameGapMs": 308,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 66.8,
+      "readPixelsMs": 52,
+      "readCalls": 1,
+      "asyncTailMs": 251.4
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-7",
+    "wallMs": 341,
+    "longTasksMs": [
+      296
+    ],
+    "frames": 6,
+    "maxFrameGapMs": 303,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 69.1,
+      "readPixelsMs": 54.6,
+      "readCalls": 1,
+      "asyncTailMs": 234.5
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-7",
+    "wallMs": 400,
+    "longTasksMs": [
+      69
+    ],
+    "frames": 22,
+    "maxFrameGapMs": 84,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 69.2,
+      "readPixelsMs": 56.4,
+      "readCalls": 1,
+      "asyncTailMs": 288.2
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-8",
+    "wallMs": 399,
+    "longTasksMs": [
+      67
+    ],
+    "frames": 23,
+    "maxFrameGapMs": 82,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 67.1,
+      "readPixelsMs": 51.9,
+      "readCalls": 1,
+      "asyncTailMs": 293.1
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-8",
+    "wallMs": 338,
+    "longTasksMs": [
+      297
+    ],
+    "frames": 6,
+    "maxFrameGapMs": 306,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 70.4,
+      "readPixelsMs": 57.1,
+      "readCalls": 1,
+      "asyncTailMs": 232.9
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-9",
+    "wallMs": 324,
+    "longTasksMs": [
+      285
+    ],
+    "frames": 6,
+    "maxFrameGapMs": 292,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 66.9,
+      "readPixelsMs": 49.8,
+      "readCalls": 1,
+      "asyncTailMs": 224
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-9",
+    "wallMs": 404,
+    "longTasksMs": [
+      68
+    ],
+    "frames": 24,
+    "maxFrameGapMs": 78,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 67.7,
+      "readPixelsMs": 53.4,
+      "readCalls": 1,
+      "asyncTailMs": 299.8
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-10",
+    "wallMs": 412,
+    "longTasksMs": [
+      70
+    ],
+    "frames": 24,
+    "maxFrameGapMs": 71,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 70,
+      "readPixelsMs": 54.9,
+      "readCalls": 1,
+      "asyncTailMs": 300.8
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-10",
+    "wallMs": 349,
+    "longTasksMs": [
+      289
+    ],
+    "frames": 6,
+    "maxFrameGapMs": 304,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 63.8,
+      "readPixelsMs": 50.5,
+      "readCalls": 1,
+      "asyncTailMs": 239.9
+    }
+  },
+  {
+    "count": 0,
+    "label": "foreground-11",
+    "wallMs": 334,
+    "longTasksMs": [
+      292
+    ],
+    "frames": 5,
+    "maxFrameGapMs": 305,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 68.8,
+      "readPixelsMs": 54.1,
+      "readCalls": 1,
+      "asyncTailMs": 228
+    }
+  },
+  {
+    "count": 0,
+    "label": "encode-11",
+    "wallMs": 434,
+    "longTasksMs": [
+      70
+    ],
+    "frames": 24,
+    "maxFrameGapMs": 84,
+    "meta": 20098,
+    "phases": {
+      "syncMs": 69.9,
+      "readPixelsMs": 56.9,
+      "readCalls": 1,
+      "asyncTailMs": 325.8
+    }
+  },
+  {
+    "count": 4,
+    "label": "open-0",
+    "wallMs": 247,
+    "longTasksMs": [
+      152
+    ],
+    "frames": 7,
+    "maxFrameGapMs": 157,
+    "meta": 365.390625
+  },
+  {
+    "count": 4,
+    "label": "down-0",
+    "wallMs": 48,
+    "longTasksMs": [],
+    "frames": 4,
+    "maxFrameGapMs": 26,
+    "meta": {
+      "readBytes": 262144
+    }
+  },
+  {
+    "count": 4,
+    "label": "open-1",
+    "wallMs": 223,
+    "longTasksMs": [
+      116
+    ],
+    "frames": 8,
+    "maxFrameGapMs": 123,
+    "meta": 365.390625
+  },
+  {
+    "count": 4,
+    "label": "down-1",
+    "wallMs": 50,
+    "longTasksMs": [],
+    "frames": 4,
+    "maxFrameGapMs": 23,
+    "meta": {
+      "readBytes": 262144
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-0",
+    "wallMs": 919,
+    "longTasksMs": [
+      78
+    ],
+    "frames": 54,
+    "maxFrameGapMs": 91,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 78.4,
+      "readPixelsMs": 58.2,
+      "readCalls": 1,
+      "asyncTailMs": 797.1
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-0",
+    "wallMs": 914,
+    "longTasksMs": [
+      375,
+      461
+    ],
+    "frames": 9,
+    "maxFrameGapMs": 463,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 85.1,
+      "readPixelsMs": 55.1,
+      "readCalls": 1,
+      "asyncTailMs": 798.2
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-1",
+    "wallMs": 849,
+    "longTasksMs": [
+      330,
+      462
+    ],
+    "frames": 8,
+    "maxFrameGapMs": 467,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 88,
+      "readPixelsMs": 58.5,
+      "readCalls": 1,
+      "asyncTailMs": 727
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-1",
+    "wallMs": 932,
+    "longTasksMs": [
+      92
+    ],
+    "frames": 53,
+    "maxFrameGapMs": 106,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 92.3,
+      "readPixelsMs": 64.9,
+      "readCalls": 1,
+      "asyncTailMs": 798
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-2",
+    "wallMs": 901,
+    "longTasksMs": [
+      96
+    ],
+    "frames": 51,
+    "maxFrameGapMs": 110,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 96.3,
+      "readPixelsMs": 59.5,
+      "readCalls": 1,
+      "asyncTailMs": 758
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-2",
+    "wallMs": 818,
+    "longTasksMs": [
+      315,
+      448
+    ],
+    "frames": 8,
+    "maxFrameGapMs": 455,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 84.4,
+      "readPixelsMs": 58.2,
+      "readCalls": 1,
+      "asyncTailMs": 695.4
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-3",
+    "wallMs": 903,
+    "longTasksMs": [
+      399,
+      448
+    ],
+    "frames": 9,
+    "maxFrameGapMs": 450,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 96.6,
+      "readPixelsMs": 60.7,
+      "readCalls": 1,
+      "asyncTailMs": 764.4
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-3",
+    "wallMs": 902,
+    "longTasksMs": [
+      84
+    ],
+    "frames": 52,
+    "maxFrameGapMs": 98,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 83.7,
+      "readPixelsMs": 53.6,
+      "readCalls": 1,
+      "asyncTailMs": 778.6
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-4",
+    "wallMs": 901,
+    "longTasksMs": [
+      91
+    ],
+    "frames": 51,
+    "maxFrameGapMs": 104,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 91.4,
+      "readPixelsMs": 58.7,
+      "readCalls": 1,
+      "asyncTailMs": 773.3
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-4",
+    "wallMs": 897,
+    "longTasksMs": [
+      386,
+      456
+    ],
+    "frames": 8,
+    "maxFrameGapMs": 461,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 86.9,
+      "readPixelsMs": 53.4,
+      "readCalls": 1,
+      "asyncTailMs": 769.8
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-5",
+    "wallMs": 833,
+    "longTasksMs": [
+      327,
+      455
+    ],
+    "frames": 7,
+    "maxFrameGapMs": 458,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 83.2,
+      "readPixelsMs": 49.6,
+      "readCalls": 1,
+      "asyncTailMs": 705.4
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-5",
+    "wallMs": 872,
+    "longTasksMs": [
+      80
+    ],
+    "frames": 51,
+    "maxFrameGapMs": 88,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 80.1,
+      "readPixelsMs": 53.9,
+      "readCalls": 1,
+      "asyncTailMs": 757.2
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-6",
+    "wallMs": 868,
+    "longTasksMs": [
+      78
+    ],
+    "frames": 50,
+    "maxFrameGapMs": 92,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 78.4,
+      "readPixelsMs": 51.6,
+      "readCalls": 1,
+      "asyncTailMs": 741.7
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-6",
+    "wallMs": 825,
+    "longTasksMs": [
+      328,
+      448
+    ],
+    "frames": 8,
+    "maxFrameGapMs": 451,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 86.2,
+      "readPixelsMs": 61.2,
+      "readCalls": 1,
+      "asyncTailMs": 705.8
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-7",
+    "wallMs": 848,
+    "longTasksMs": [
+      345,
+      449
+    ],
+    "frames": 8,
+    "maxFrameGapMs": 449,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 94.7,
+      "readPixelsMs": 63.1,
+      "readCalls": 1,
+      "asyncTailMs": 714.2
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-7",
+    "wallMs": 887,
+    "longTasksMs": [
+      90
+    ],
+    "frames": 51,
+    "maxFrameGapMs": 101,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 90.3,
+      "readPixelsMs": 58.4,
+      "readCalls": 1,
+      "asyncTailMs": 754.4
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-8",
+    "wallMs": 883,
+    "longTasksMs": [
+      81
+    ],
+    "frames": 51,
+    "maxFrameGapMs": 95,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 80.7,
+      "readPixelsMs": 49.8,
+      "readCalls": 1,
+      "asyncTailMs": 760.9
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-8",
+    "wallMs": 812,
+    "longTasksMs": [
+      319,
+      440
+    ],
+    "frames": 8,
+    "maxFrameGapMs": 443,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 81.6,
+      "readPixelsMs": 51.3,
+      "readCalls": 1,
+      "asyncTailMs": 690.1
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-9",
+    "wallMs": 806,
+    "longTasksMs": [
+      310,
+      450
+    ],
+    "frames": 8,
+    "maxFrameGapMs": 456,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 84.8,
+      "readPixelsMs": 55.1,
+      "readCalls": 1,
+      "asyncTailMs": 684.2
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-9",
+    "wallMs": 915,
+    "longTasksMs": [
+      90
+    ],
+    "frames": 52,
+    "maxFrameGapMs": 105,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 89.8,
+      "readPixelsMs": 56.1,
+      "readCalls": 1,
+      "asyncTailMs": 777.2
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-10",
+    "wallMs": 884,
+    "longTasksMs": [
+      89
+    ],
+    "frames": 50,
+    "maxFrameGapMs": 102,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 89.2,
+      "readPixelsMs": 54.8,
+      "readCalls": 1,
+      "asyncTailMs": 747.5
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-10",
+    "wallMs": 816,
+    "longTasksMs": [
+      318,
+      434
+    ],
+    "frames": 8,
+    "maxFrameGapMs": 437,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 85.1,
+      "readPixelsMs": 53.9,
+      "readCalls": 1,
+      "asyncTailMs": 680.8
+    }
+  },
+  {
+    "count": 4,
+    "label": "foreground-11",
+    "wallMs": 799,
+    "longTasksMs": [
+      311,
+      441
+    ],
+    "frames": 7,
+    "maxFrameGapMs": 444,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 73.4,
+      "readPixelsMs": 47.6,
+      "readCalls": 1,
+      "asyncTailMs": 684
+    }
+  },
+  {
+    "count": 4,
+    "label": "encode-11",
+    "wallMs": 938,
+    "longTasksMs": [
+      87
+    ],
+    "frames": 55,
+    "maxFrameGapMs": 96,
+    "meta": 86378,
+    "phases": {
+      "syncMs": 87.6,
+      "readPixelsMs": 59.5,
+      "readCalls": 1,
+      "asyncTailMs": 818.9
+    }
+  }
+]

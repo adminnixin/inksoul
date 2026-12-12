@@ -5,15 +5,21 @@ import { decode, hash, merged, selectionCoverage, snapshotOra } from './mask-pro
 
 // Compare the native edit with the previous Web release's independently verified output.
 export async function checkDesktopLevels({ page, chooseFile, restart, out, executableSha256, version }) {
-  const artifacts = resolve(import.meta.dirname, '../../../artifacts');
-  const baseline = JSON.parse(await readFile(resolve(artifacts, 'm4-13/workflow.json'), 'utf8'));
+  const fixtures = resolve(import.meta.dirname, '../fixtures/inksoul');
+  // Independent M4.13 Web result. Never derive this from the executable under test.
+  const baseline = {
+    "sourceSha256": "a9dbf111588fe25a29a3baa883f05c32a3a87596f94d4712d5764baa6bde758d",
+    "selectionSha256": "80319b577c671bb6611dfa4eb716c4279ba4b45485864d8f5f588634533e9018",
+    "oraSha256": "ca4d18a5eafa4b0cb3a1f7f05ad58b77e41627af331a3b479c16a91cb370ae0c",
+    "compositeRgbaSha256": "ea463d22848c0ea181eba5915ad8024c440c6f87c7c3cd750097b39d2e295acd"
+  };
   const work = await mkdtemp(resolve(out, 'ginkgo-save-'));
   const input = resolve(work, 'ginkgo-caption.ora');
   const saved = resolve(work, 'ginkgo-native.ora');
-  await copyFile(resolve(artifacts, 'm4-12/ginkgo-caption.ora'), input);
+  await copyFile(resolve(fixtures, 'ginkgo-caption.ora'), input);
   const inputBytes = await readFile(input);
   assert.equal(hash(inputBytes), baseline.sourceSha256);
-  const expectedBytes = await readFile(resolve(artifacts, 'm4-13/ginkgo-levels.ora'));
+  const expectedBytes = await readFile(resolve(fixtures, 'ginkgo-levels.ora'));
   assert.equal(hash(expectedBytes), baseline.oraSha256);
   const original = await decode(inputBytes), expected = await decode(expectedBytes);
   const waitFile = path => page.waitForFunction(path => {

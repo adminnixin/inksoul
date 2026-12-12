@@ -1,0 +1,16 @@
+[
+  {
+    "size": 4096,
+    "masks": 0,
+    "toggles": 20,
+    "undo": 20,
+    "redo": 20
+  },
+  {
+    "size": 4096,
+    "masks": 4,
+    "toggles": 20,
+    "undo": 20,
+    "redo": 20
+  }
+]

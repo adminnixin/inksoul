@@ -31,6 +31,8 @@ function resolveRef<T extends { id?: unknown; name?: unknown }>(list: T[], ref: 
 }
 import { collectFolders } from "./brush-rack-view.ts";
 import { mountRackSheet } from "./ui/rack-sheet.ts";
+import { getPressureLevel } from "./common/pressure-level.ts";
+import { resolveBrush } from "./common/resolved-brush.ts";
 import { mountBrushSettings } from "./ui/brush-config-view.ts";
 import { topSheet } from "./ui/sheet.ts";
 import { currentPopupMenu } from "@internal/workbench-elements";
@@ -99,6 +101,7 @@ export class BrushRackController {
   _editingDraft: Brush | null = null;
   _bulkWrite = false;                 // 批量 setItem 期间压住 onChange（收尾统一刷一次），见 resetBuiltin
   _settingsUI: ReturnType<typeof mountBrushSettings> | null = null;
+  private _sheetUI: ReturnType<typeof mountRackSheet> | null = null;
 
   constructor(deps: BrushRackDeps) {
     this.d = deps as BrushRackDeps & BrushRackUI;
@@ -324,9 +327,11 @@ export class BrushRackController {
     if (!folders.includes(this.ui.folder)) this.ui.folder = folders[0] || DEFAULT_FOLDER;
     this.d.els.rack.title.textContent = t("br.rackTitle", { tool: toolLabel(tool) });
     this.d.els.rack.sheet.classList.remove("hidden");
+    this._sheetUI?.setOpen(true);
   }
   hideSheet() {
     this.d.els.rack.sheet.classList.add("hidden");
+    this._sheetUI?.setOpen(false);
     void this.d.collection.flushLocal();   // 卸载兜底：内存 env 立即落本地缓存（云推由 collection 自持防抖 / reconcile 兜底）
   }
 
@@ -496,14 +501,25 @@ export class BrushRackController {
     const els = this.d.els.rack, sEls = this.d.els.settings;
 
     // rack-sheet Vue 组件
-    mountRackSheet(els.mount, {
+    this._sheetUI = mountRackSheet(els.mount, {
       defaultFolder: DEFAULT_FOLDER,
       getBrushes: () => brushesByTool(this._view(), this.getRackToolKey(this.ui.tool)),
       getRackEmpty: () => this._brushesRef.value.length === 0,
       getFolder: () => this.ui.folder,
       getActiveId: () => this.d.state.toolStates[this.getRackToolKey(this.ui.tool)]?.activeBrushId ?? null,
       onSelectFolder: (f: string) => { this.ui.folder = f; },
-      onSelectBrush: (id: string) => { this.selectBrushPresetForTool(this.ui.tool, id); this.d.closeExclusive(); },
+      onSelectBrush: (id: string) => {
+        this.selectBrushPresetForTool(this.ui.tool, id);
+        this.d.closeExclusive();
+        const preset = findBrush(this._view(), id);
+        if (!preset) return;
+        const brush = resolveBrush({preset});
+        const size = !!brush.sizeCoeff, density = !!(brush.opaCoeff || brush.flowCoeff);
+        const detail = getPressureLevel() === "none" ? t("rs.pressureOff") :
+          size && density ? t("rs.pressureBoth") : size ? t("rs.pressureSize") :
+          density ? t("rs.pressureTone") : t("rs.constant");
+        this.d.setStatus(preset.name + " · " + preset.size.base + " px · " + detail);
+      },
       onEditBrush: (id: string) => { this.d.closeExclusive(); this.openBrushSettings(id); },
       onReset: async () => {
         const n = await this.restoreBuiltins();

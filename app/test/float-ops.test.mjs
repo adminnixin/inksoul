@@ -618,7 +618,7 @@ describe("S6 · commit 整数平移快路（不旋转时 pixel perfect）", () =
     eq(px1[0], 200); eq(px1[1], 0); eq(px1[3], 128, "字节精确落层（透明底 source-over = 原样）");
   });
 
-  it("非刚体态（微旋转后）：平移不取整、commit 不入快路（bakeFn=null 不烤，洞原样）", () => {
+  it("非刚体态（微旋转后）：平移不取整、读回失败必须保留浮层和原选区", () => {
     const { doc, ft } = mk();
     const L = doc.activeLayer;
     paintPattern(L, 20, 20, 40, 40, false);
@@ -628,11 +628,16 @@ describe("S6 · commit 整数平移快路（不旋转时 pixel perfect）", () =
     ft.beginDrag({ kind: "rotate" }, 54, 38); ft.extendDrag(53.8, 40.5); ft.endDrag();
     ft.beginDrag({ kind: "translate" }, 0, 0); ft.extendDrag(7.5, 0); ft.endDrag();
     assert(Math.abs(ft._live.mesh[0][0].x - Math.round(ft._live.mesh[0][0].x)) > 0.01, "旋转态平移不取整（保摆位）");
-    eq(ft.commit(null), true, "commit 结构照走");
+    eq(ft.commit(null), false, "no renderer");
+    eq(ft.commit(() => null), false, "failed readback");
+    assert(ft.isActive());
     const hole = L.pixels.getRegion(30, 30, 16, 16);
     let holeIntact = true;
     for (let i = 3; i < hole.length; i += 4) if (hole[i] !== 0) { holeIntact = false; break; }
-    assert(holeIntact, "洞原样（真旋转归 GPU warp，node 无 GL 不烤）");
+    assert(holeIntact, "失败时不写回部分像素");
+    assert(ft.cancel());
+    assert(!ft.isActive() && doc.selection);
+    assert(L.pixels.getRegion(30, 30, 16, 16).some(v => v > 0));
   });
 
   it("rotate90（奇偶尺寸 15×12）：mesh 取整回格 + commit 像素置换逐字节", () => {

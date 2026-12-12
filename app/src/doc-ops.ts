@@ -68,7 +68,7 @@ interface DocTransformSpec {
 // 结构上保证不漏 undo 事务：整个变换在一个 withPoint 令牌里，undo 包 = 各组件 collector record
 // （tiles exchange/树/选区/persp）；fn 中途抛 → token.cancel 全量回滚（含已换实例/已换选区）。
 function runDocTransform(label: string, tf: DocTransformSpec): void {
-  editMode.applyPendingTransient();
+  if (editMode.applyPendingTransient() === false) return;
   const ui: { before: UiSnap; after: UiSnap | null } = { before: _captureUi(), after: null };
   const res = history.withPoint("docTransform", { hint: (dir) => _applyUi(dir === "undo" ? ui.before : ui.after!) }, () => {
     if (tf.mapLeaf) {
@@ -307,7 +307,7 @@ export function initDocOps(ctx: AppContext) {
   const _menuFlipHBtn = document.getElementById("menuFlipH");
   if (_menuFlipHBtn) {
     _menuFlipHBtn.addEventListener("click", () => {
-      if (editMode.hasPendingTransient()) editMode.applyPendingTransient();   // v0.5.38 决定性动作=apply 悬浮 transient
+      if (editMode.applyPendingTransient() === false) return;   // v0.5.38 决定性动作=apply 悬浮 transient
       setMenuOpen(false);
       setAdjustOpen(false);
       const W = doc.width;
@@ -328,7 +328,7 @@ export function initDocOps(ctx: AppContext) {
   const _menuRotate90Btn = document.getElementById("menuRotate90");
   if (_menuRotate90Btn) {
     _menuRotate90Btn.addEventListener("click", () => {
-      if (editMode.hasPendingTransient()) editMode.applyPendingTransient();   // v0.5.38 决定性动作=apply 悬浮 transient
+      if (editMode.applyPendingTransient() === false) return;   // v0.5.38 决定性动作=apply 悬浮 transient
       setMenuOpen(false);
       setAdjustOpen(false);
       const W = doc.width, H = doc.height;
@@ -512,7 +512,7 @@ export function initDocOps(ctx: AppContext) {
   document.getElementById("adjustResample")!.addEventListener("click", () => {
     setMenuOpen(false);
     setAdjustOpen(false);
-    editMode.applyPendingTransient();   // 决定性命令：先 commit 掉浮动变换/调色，再改 doc 尺寸（否则浮层错位+undo 不一致）
+    if (editMode.applyPendingTransient() === false) return;   // 决定性命令：先 commit 掉浮动变换/调色，再改 doc 尺寸（否则浮层错位+undo 不一致）
     _openResampleDialog();
   });
   els.resampleCancel.addEventListener("click", () => _closeResampleDialog());
@@ -552,7 +552,7 @@ export function initDocOps(ctx: AppContext) {
   document.getElementById("menuOffset")!.addEventListener("click", () => {
     setMenuOpen(false);
     setAdjustOpen(false);
-    editMode.applyPendingTransient();   // 决定性命令：先 commit 浮动变换/调色再改像素
+    if (editMode.applyPendingTransient() === false) return;   // 决定性命令：先 commit 浮动变换/调色再改像素
     _openOffsetDialog();
   });
   els.offsetCancel.addEventListener("click", () => _closeOffsetDialog());

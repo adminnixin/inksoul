@@ -1,0 +1,11 @@
+{
+  "release": "a19e95a32bd8",
+  "noProbe": true,
+  "before": "7d6073961f8a44387fe15bd6dd394bbc6fe0429453429cf4304bdad7998f375f",
+  "after": "fe0aeee79034b11af029e00f4471454fcd2c19b67b00c9e18190a284eb6d0061",
+  "encryptedCopies": [
+    "72eecdf7ac5181a15f7a127cbd34b52ba2417348435f57645b1d9c9e59d4f099",
+    "bee3100eec5d0704136b9e1eb185d0d8a4947ac7f283674e7cb4d5db95b7752e"
+  ],
+  "newProfileExact": true
+}

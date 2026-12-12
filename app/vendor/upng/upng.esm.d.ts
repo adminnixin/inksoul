@@ -6,7 +6,7 @@ export interface UpngImage {
 declare const UPNG: {
   decode(buffer: ArrayBuffer | Uint8Array): UpngImage;
   toRGBA8(img: UpngImage): ArrayBuffer[];
-  encode(frames: ArrayBuffer[], w: number, h: number, cnum: number, dels?: number[]): ArrayBuffer;
+  encode(frames: ArrayBuffer[], w: number, h: number, cnum: number, dels?: number[], tabs?: Record<string, unknown>, forbidPalette?: boolean): ArrayBuffer;
 };
 export function setDeflateLevel(l: number): void;
 export default UPNG;

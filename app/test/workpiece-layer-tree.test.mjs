@@ -18,12 +18,12 @@ import { LayersFace } from "../src/backend/layers-face.ts";
 
 // 测试卫生：统一释放（防 tile-pool FR 泄漏 assert 刷屏）
 const _ctxs = [];
-function mk() {
+function mk(maxQuotaBytes = 1 << 30) {
   let unrec = 0;
   const statuses = [];
   // 不可恢复 = 响亮失败（2026-10-10 Claude Opus 5.5）：原先只计数不断言，explode 用例撞「layer gone at undo swap」
   //   整栈清空却照样绿（树账先撤完，层数/像素断言恰好都对）。本文件没有故意触发不可恢复的用例。
-  const h = new History({ maxQuotaBytes: 1 << 30, onUnrecoverable: (e) => { unrec++; throw new Error(`unrecoverable undo: ${e?.message ?? e}`); } });
+  const h = new History({ maxQuotaBytes, onUnrecoverable: (e) => { unrec++; throw new Error(`unrecoverable undo: ${e?.message ?? e}`); } });
   const wp2 = new PaintingWorkpiece({ undo: h.stack, tree: { width: 128, height: 128 } });
   const doc = new PaintingView(wp2);
   h.attach(wp2);
@@ -351,6 +351,76 @@ describe("workpiece-layer-tree · setLayerProp / clearLayer / moveLayer", () => 
     eq(doc.layers[0].id, top.id, "在底");
     h.undo();
     eq(doc.layers[1].id, top.id, "undo 回顶");
+  });
+});
+
+describe("grayscale mask memory", () => {
+  const size = 128 * 128;
+  it("20 visibility edits keep one resident mask out of the undo budget", () => {
+    const { doc, h, lt } = mk(2 * size);
+    const id = doc.activeId;
+    assert(lt.setMask(id, new Uint8Array(size).fill(123)).ok);
+    h.clear();
+    const mask = doc.activeLayer.mask;
+    for (let i = 0; i < 20; i++) assert(lt.setLayerProp(id, "visible", !!(i % 2)).ok);
+    eq(h.depth, 20);
+    eq(h.quotaUsage(), 20 * 512);
+    for (let i = 0; i < 20; i++) assert(h.undo());
+    for (let i = 0; i < 20; i++) assert(h.redo());
+    assert(doc.activeLayer.mask === mask);
+    eq(doc.activeLayer.residentBytes(), size);
+  });
+  it("only distinct non-resident buffers count, across copies, undo and branching", () => {
+    const { doc, h, lt } = mk();
+    const id = doc.activeId;
+    assert(lt.setMask(id, new Uint8Array(size).fill(33)).ok);
+    const copy = lt.duplicateNode(id).layer;
+    doc.configureMemory(size + 1);
+    assert(doc.maxLayers > 2, "copy shares the original mask");
+    h.clear();
+    for (let i = 0; i < 3; i++) assert(lt.setLayerProp(id, "opacity", 0.1 * i).ok);
+    assert(lt.setMask(id, new Uint8Array(size).fill(99)).ok);
+    eq(doc.maxLayers, 2);
+    eq(h.quotaUsage(), 4 * 768);
+    assert(lt.setMask(copy.id, null).ok);
+    eq(h.quotaUsage(), 5 * 768 + size);
+    assert(h.undo()); eq(h.quotaUsage(), 5 * 768);
+    assert(h.undo()); eq(h.quotaUsage(), 5 * 768 + size);
+    assert(lt.setLayerProp(id, "name", "branch").ok);
+    eq(h.quotaUsage(), 4 * 768);
+    assert(!h.canRedo());
+    h.clear(); eq(h.quotaUsage(), 0);
+  });
+  it("painting a mask stores a region, never mutates the shared mask and swaps it on undo/redo", () => {
+    const { doc, h, lt, wp2 } = mk(4096);
+    const id = doc.activeId;
+    assert(lt.setMask(id, new Uint8Array(size).fill(82)).ok);
+    const copy = lt.duplicateNode(id).layer;
+    const original = copy.mask;
+    h.clear();
+    const paint = value => wp2.layerTree.paintMask(id, 5, 4, 3, 2, new Uint8Array(6).fill(value));
+    const sample = () => doc.findLayer(id).mask[4*128+5];
+    for (let value = 0; value < 25; value++) assert(h.withPoint("stroke", {}, () => paint(value)).ok);
+    eq(h.quotaUsage(), 25 * (64 + 6));
+    for (let value = 24; value >= 0; value--) { eq(sample(),value); assert(h.undo()); }
+    eq(sample(),82);
+    for (let value = 0; value < 25; value++) { assert(h.redo()); eq(sample(),value); }
+    assert(h.undo()); assert(h.withPoint("stroke", {}, () => paint(42)).ok);
+    assert(!h.canRedo()); eq(sample(),42);
+    assert(original === copy.mask && original.every(v=>v===82));
+    const failed = h.withPoint("stroke", {}, () => { paint(1); throw new Error("rollback"); });
+    assert(!failed.ok); eq(sample(),42);
+    assert(!h.withPoint("stroke", {}, () => wp2.layerTree.paintMask(id, 127, 1, 3, 2, new Uint8Array(6))).ok);
+    eq(sample(),42);
+    assert(h.withPoint("compound", {}, () => { paint(61); paint(62); }).ok);
+    eq(sample(),62); assert(h.undo()); eq(sample(),42);
+  });
+  it("real replacements still evict old steps and keep the newest undo", () => {
+    const { doc, h, lt } = mk(size + 512);
+    for (const value of [10, 20, 30]) assert(lt.setMask(doc.activeId, new Uint8Array(size).fill(value)).ok);
+    eq(h.depth, 1);
+    assert(h.undo()); eq(doc.activeLayer.mask[0], 20);
+    assert(h.redo()); eq(doc.activeLayer.mask[0], 30);
   });
 });
 

@@ -28,7 +28,7 @@ import { cloneFloatMeta } from "./backend/workpiece/float-component.ts";
 import type { FloatFrame, FloatTransformMeta, WorkpieceFloat, FloatState, TransformClass, FloatLayerComponent } from "./backend/workpiece/float-component.ts";
 import type { SelectionComponent } from "./backend/workpiece/selection-component.ts";
 import type { LayerTree } from "./backend/workpiece/layer-tree.ts";
-import type { MaskPixelMap } from "./common/mask-pixel-map.ts";
+import { projectMask, type MaskPixelMap } from "./common/mask-pixel-map.ts";
 import { Selection } from "./backend/selection.ts";   // 变换后选区跟着走（2026-10-13）
 import { extractFloatPixels, makeFloatFromBytes, composeCutHole, composeIdentityWriteback, composeRigidWriteback, composeOverWriteback, applyRegionBuf } from "./backend/workpiece/float-ops.ts";
 import type { RigidMap } from "./backend/workpiece/float-ops.ts";
@@ -56,9 +56,10 @@ type TransformModeKind = "free" | "uniform" | "distort";
 // 渲染消费面（board._glFloatInputs / app lassoProvider）：workpiece float 的只读视图。
 // bytes = 源 straight 字节（typed array 直传 GPU，零 canvas premult 往返——v0.6.38 修柔边黑边）；
 // spline / rotsprite：对应采样模式激活时附带的派生平面（current() 懒算，per-float 缓存）。
-export interface FloatViewSource { layerId: number; bytes: U8Plane; rect: Rect; movesLayerMask?: boolean; spline?: SplinePlane; rotsprite?: U8Plane }
+export interface FloatViewSource { layerId: number; bytes: U8Plane; rect: Rect; wholeLayer?: boolean; movesLayerMask?: boolean; spline?: SplinePlane; rotsprite?: U8Plane }
 export interface FloatView {
   sources: FloatViewSource[];
+  maskMap?: MaskPixelMap | null;
   gizmoFrame: FloatFrame;
   mesh: Mesh;
   meshN: number;
@@ -103,6 +104,7 @@ const CLASS_LEVEL: Record<TransformClass, number> = { similarity: 1, affine: 2, 
 
 // live 网格（拖动热路径的本地副本；SSoT = floatLayer.view().transform）。
 interface LiveMeta {
+  linkMasks?: boolean;
   gizmoFrame: FloatFrame;
   mesh: Mesh;
   meshN: number;
@@ -154,6 +156,7 @@ export class FloatingTransform {
   _live: LiveMeta | null;
   _drag: Drag | null;
   _sampleMode: SampleMode;
+  canPlaceHandle: ((point: Point) => boolean) | null = null;
   onChange: () => void;
   private _doc: PaintingView | null = null;
   private _history: History | null = null;
@@ -190,6 +193,26 @@ export class FloatingTransform {
   }
   getSampleMode() { return this._sampleMode; }
 
+  getMaskLink(): boolean | null {
+    return this._float?.view()?.masks && this._live ? this._live.linkMasks !== false : null;
+  }
+
+  toggleMaskLink() {
+    const linked = this.getMaskLink();
+    if (linked === null || !this._live || this._drag) return;
+    this._live.linkMasks = !linked;
+    this._pushTransformCheckpoint();
+    this.onChange();
+  }
+
+  private _maskMap(fs: FloatState): MaskPixelMap | null {
+    const live = this._live;
+    if (!fs.masks || !live || live.linkMasks === false) return null;
+    const { rect } = fs.masks;
+    const quad = sourceDestQuad(rect, live.gizmoFrame, live.mesh);
+    return quad && layerMaskMapOf(rect, quad);
+  }
+
   isActive() { return !!this._float?.view(); }
 
   // 只读视图（app lassoProvider → board：GPU warp 输入 + gizmo overlay）。
@@ -202,7 +225,7 @@ export class FloatingTransform {
     if (!lv) return null;
     let sources = _floatViewCache.get(fs);
     if (!sources) {
-      sources = fs.floats.map((f) => ({ layerId: f.sourceLayerId, bytes: floatBytes(f), rect: f.rect, movesLayerMask: f.movesLayerMask }));
+      sources = fs.floats.map((f) => ({ layerId: f.sourceLayerId, bytes: floatBytes(f), rect: f.rect, wholeLayer: fs.wholeLayers, movesLayerMask: fs.masks?.ids.includes(f.sourceLayerId) }));
       _floatViewCache.set(fs, sources);
     }
     // spline / rotsprite 模式：附带派生平面（懒算 + per-float 缓存；切回其它模式留着无害，board 按 mode 消费）
@@ -211,7 +234,7 @@ export class FloatingTransform {
     } else if (this._sampleMode === "rotsprite") {
       fs.floats.forEach((f, i) => { if (!sources![i].rotsprite) sources![i].rotsprite = floatRotspritePlane(f); });
     }
-    return { sources, gizmoFrame: lv.gizmoFrame, mesh: lv.mesh, meshN: lv.meshN, mode: lv.mode };
+    return { sources, maskMap: this._maskMap(fs), gizmoFrame: lv.gizmoFrame, mesh: lv.mesh, meshN: lv.meshN, mode: lv.mode };
   }
 
   // undo/redo/lift 后：live 网格重新采纳 workpiece 的 transform metadata。拖动中不采纳（防御）。
@@ -220,7 +243,7 @@ export class FloatingTransform {
     const fs = this._float?.view();
     if (!fs) { this._live = null; this._dropLiftedSel(); return; }   // 浮层没了（undo 掉 lift 等）→ 留底作废
     const t = cloneFloatMeta(fs.transform);
-    this._live = { gizmoFrame: t.gizmoFrame, mesh: t.mesh as Mesh, meshN: t.meshN, mode: t.mode, uniformAspect: t.uniformAspect, usedClass: t.usedClass };
+    this._live = { gizmoFrame: t.gizmoFrame, mesh: t.mesh as Mesh, meshN: t.meshN, mode: t.mode, uniformAspect: t.uniformAspect, usedClass: t.usedClass, linkMasks: t.linkMasks };
   }
 
   // 把 active 节点 lift 成浮层（一个令牌整点：清选区 + 建 float tiles + 挖洞，全可撤销——
@@ -238,12 +261,10 @@ export class FloatingTransform {
     if (node.isGroup) eachViewLeaf(node.children, (L) => leaves.push(L));   // 含隐藏叶（整组一起动）
     else leaves.push(node as ViewLeaf);
     const baked: { leaf: ViewLeaf; float: WorkpieceFloat }[] = [];
+    const maskIds = !sel && opts.cut !== false ? leaves.filter(l => l.mask).map(l => l.id) : [];
     for (const leaf of leaves) {
-      const f = extractFloatPixels(leaf, sel);
-      if (f) {
-        if (!sel && !node.isGroup && opts.cut !== false && leaf.mask) f.movesLayerMask = true;
-        baked.push({ leaf, float: f });
-      }
+      const f = extractFloatPixels(leaf, sel, !!node.isGroup && !sel);
+      if (f) baked.push({ leaf, float: f });
     }
     if (!baked.length) return false;
     const keep = sel ? sel.clone() : null;   // 留底（零拷贝 acquire）——selection record 拿走的是原对象
@@ -261,7 +282,7 @@ export class FloatingTransform {
           if (hole) applyRegionBuf(b.leaf, hole);
         }
       }
-      this._installBaked(baked);
+      this._installBaked(baked, maskIds, !sel && opts.cut !== false);
     });
     if (!r.ok) {
       // install 是令牌内最后一步：失败 = 浮层从未上台（cancel 已回滚挖洞/选区）→ 提取物归本函数释放
@@ -277,7 +298,7 @@ export class FloatingTransform {
   }
 
   // 令牌内的上台收尾（lift / liftFromBytes 共用）：清选区 + 初始 gizmo + install。
-  private _installBaked(baked: { leaf: ViewLeaf; float: WorkpieceFloat }[]) {
+  private _installBaked(baked: { leaf: ViewLeaf; float: WorkpieceFloat }[], maskIds: number[] = [], wholeLayers = false) {
     // gizmo 框 = 可见 source rect 并集（隐藏叶随组动但不定框；全隐藏兜底 = 全部）
     const vis = baked.filter((b) => b.leaf.visible);
     const rects = (vis.length ? vis : baked).map((b) => b.float.rect);
@@ -291,7 +312,8 @@ export class FloatingTransform {
     const gw = gx1 - gx0, gh = gy1 - gy0;
     this._sel!.set(null);   // 旧选区进 selection record（ignoreSelection 也照清）；lift() 另持一份 clone（_liftedSel）供 commit 变换后放回 / cancel 原样放回
     this._float!.install({
-      floats: baked.map((b) => b.float),
+      floats: baked.map((b) => b.float), wholeLayers,
+      masks: maskIds.length ? { ids: maskIds, rect: { x: gx0, y: gy0, w: gw, h: gh } } : undefined,
       transform: {
         // 初始 frame = AABB（轴对齐）；方手柄转轴后才是一般平行四边形（v0.6.21）
         gizmoFrame: { origin: { x: gx0, y: gy0 }, ux: { x: gw, y: 0 }, uy: { x: 0, y: gh } },
@@ -520,7 +542,7 @@ export class FloatingTransform {
     const lv = this._live;
     this._history.withPoint("floatTransform", {}, () => {
       this._float!.setTransform({
-        gizmoFrame: lv.gizmoFrame, mesh: lv.mesh, meshN: lv.meshN, mode: lv.mode, uniformAspect: lv.uniformAspect, usedClass: lv.usedClass,
+        gizmoFrame: lv.gizmoFrame, mesh: lv.mesh, meshN: lv.meshN, mode: lv.mode, uniformAspect: lv.uniformAspect, usedClass: lv.usedClass, linkMasks: lv.linkMasks,
       } as FloatTransformMeta);   // 组件内克隆——live 网格不被 record 引用
     });
   }
@@ -529,7 +551,7 @@ export class FloatingTransform {
   //   bakeFn（board.glWarpBakeFn = GPU warp readback）→ straight canvas → editRegion 落层。与 live warp 同采样器，
   //   零 preview/commit 漂移。bakeFn 缺省（GL 失败）→ 不烤（app 已显「需 WebGL2」）。
   private _bakeDown(f: WorkpieceFloat, leaf: ViewLeaf, bakeFn: WarpBakeFn | null) {
-    if (!this._live) return;
+    if (!this._live) throw new Error("Missing live transform");
     const lv = this._live;
     // 整数刚体快路（v0.6.34：identity/整数平移/90°倍数旋转/翻转 全族）：destQuad = rect 的整数刚体像
     //   → 跳过 GPU warp，typed-array 像素置换 source-over 写回。绕开 GPU float 误差 +
@@ -541,9 +563,9 @@ export class FloatingTransform {
       applyRegionBuf(leaf, composeRigidWriteback(leaf, f, rigid));
       return;
     }
-    if (!bakeFn) return;
+    if (!bakeFn) throw new Error("Warp renderer unavailable");
     const wp = sourceWarpMatrix(f, lv.gizmoFrame, lv.mesh);
-    if (!wp || wp.bw <= 0 || wp.bh <= 0) return;
+    if (!wp || wp.bw <= 0 || wp.bh <= 0) throw new Error("Degenerate transform");
     let rendered;
     if (this._sampleMode === "rotsprite") {
       // 像素完美：EPX 放大平面 + nearest（mode 0）+ 放大后尺寸（hinv 不变——尺寸在 shader 里乘）
@@ -554,7 +576,7 @@ export class FloatingTransform {
       const src = this._sampleMode === "spline" ? floatSplinePlane(f) : floatBytes(f);
       rendered = bakeFn(src, f.rect.w, f.rect.h, wp.hinv, mode, wp.bx, wp.by, wp.bw, wp.bh);
     }
-    if (!rendered) return;
+    if (!rendered) throw new Error("Warp readback failed");
     // typed-array source-over 落层（v0.6.38：取代 editRegion/drawImage 的 canvas premult 往返）。
     // dstX/dstY = bbox 左上（整数，quadWarp floor/ceil 产）。
     applyRegionBuf(leaf, composeOverWriteback(leaf, rendered.dstX, rendered.dstY, rendered.w, rendered.h, rendered.data));
@@ -590,13 +612,13 @@ export class FloatingTransform {
       }
       out = { x: rigid.dx0, y: rigid.dy0, w: rigid.dw, h: rigid.dh, data };
     } else {
-      if (!bakeFn) return null;
+      if (!bakeFn) throw new Error("Selection warp unavailable");
       const wp = sourceWarpMatrix({ rect }, lv.gizmoFrame, lv.mesh);
-      if (!wp || wp.bw <= 0 || wp.bh <= 0) return null;
+      if (!wp || wp.bw <= 0 || wp.bh <= 0) throw new Error("Selection warp unavailable");
       const rgba = new Uint8ClampedArray(rect.w * rect.h * 4);
       for (let i = 0; i < gray.length; i++) { rgba[i * 4] = 255; rgba[i * 4 + 1] = 255; rgba[i * 4 + 2] = 255; rgba[i * 4 + 3] = gray[i]; }
       const rendered = bakeFn({ data: rgba, w: rect.w, h: rect.h }, rect.w, rect.h, wp.hinv, this._sampleMode === "nearest" ? 0 : 1, wp.bx, wp.by, wp.bw, wp.bh);
-      if (!rendered || rendered.w <= 0 || rendered.h <= 0) return null;
+      if (!rendered || rendered.w <= 0 || rendered.h <= 0) throw new Error("Selection warp unavailable");
       const data = new Uint8Array(rendered.w * rendered.h);
       for (let i = 0; i < data.length; i++) data[i] = rendered.data[i * 4 + 3];
       out = { x: rendered.dstX, y: rendered.dstY, w: rendered.w, h: rendered.h, data };
@@ -715,14 +737,12 @@ export class FloatingTransform {
     const r = this._history.withPoint("acceptFloat", {}, () => {
       for (const f of fs.floats) {
         const leaf = this._leafFor(f);
-        if (!leaf) continue;
+        if (!leaf) throw new Error("Missing transform owner");
         this._bakeDown(f, leaf, bakeFn ?? null);
-        const live = this._live;
-        if (live && f.movesLayerMask) {
-          const quad = sourceDestQuad(f.rect, live.gizmoFrame, live.mesh);
-          const map = quad && layerMaskMapOf(f.rect, quad);
-          if (map) this._tree!.transformMask(leaf.id, map);
-        }
+      }
+      const map = this._maskMap(fs);
+      if (map && fs.masks) {
+        this._tree!.transformMasks(fs.masks.ids, map, this._sampleMode === "nearest" || this._sampleMode === "rotsprite");
       }
       const next = this._transformedSelection(bakeFn ?? null);
       if (next) this._sel!.set(next);   // 所有权移交 substrate；selection record 自会记
@@ -782,28 +802,32 @@ export class FloatingTransform {
     out.push({ kind: "edge", edge: "right",  pos: mid(m[0][1], m[1][1]) });
     out.push({ kind: "edge", edge: "bottom", pos: mid(m[1][0], m[1][1]) });
     out.push({ kind: "edge", edge: "left",   pos: mid(m[0][0], m[1][0]) });
-    // v117: rotate handle（圆=转像素）；v0.6.21 全模式露（distort 也要——Procreate 双手柄语义）。
-    if (MODES[f.mode] && MODES[f.mode].showsRotate) {
-      const topMid = mid(m[0][0], m[0][1]);
-      const ayU = norm(sub(m[1][0], m[0][0]));   // 单位向量：TL → BL（向下）
+    // Prefer the original top/bottom locations. The shell alone knows about
+    // clipping, toolbars and floating windows. Drawing and hit testing share
+    // the chosen anchors, and a live gesture stays on the same mesh edge.
+    if (MODES[f.mode]?.showsRotate) {
+      const dx = norm(sub(m[0][1], m[0][0]));
+      const dy = norm(sub(m[1][0], m[0][0]));
       const offset = 28 / Math.max(0.01, screenScale);
-      out.push({
-        kind: "rotate",
-        pos: { x: topMid.x - ayU.x * offset, y: topMid.y - ayU.y * offset },
-        anchor: topMid,
+      const point = (edge: string, anchor: Point, dir: Point, sign: number) => ({
+        edge, anchor, pos: { x: anchor.x + sign * offset * dir.x, y: anchor.y + sign * offset * dir.y },
       });
-    }
-    // v0.6.21 方手柄（basisRotate）：只 distort + mesh 仍仿射时露——转参考 frame 的轴不动像素；
-    //   一旦拖过透视角（g,h≠0 ⇔ 非平行四边形）判据自动收回；圆手柄旋转保持仿射 → 永不误收。
-    if (f.mode === "distort" && isAffineQuad(f.mesh)) {
-      const botMid = mid(m[1][0], m[1][1]);
-      const ayU = norm(sub(m[1][0], m[0][0]));
-      const offset = 28 / Math.max(0.01, screenScale);
-      out.push({
-        kind: "basisRotate",
-        pos: { x: botMid.x + ayU.x * offset, y: botMid.y + ayU.y * offset },
-        anchor: botMid,
-      });
+      const top = point("top", mid(m[0][0], m[0][1]), dy, -1);
+      const bottom = point("bottom", mid(m[1][0], m[1][1]), dy, 1);
+      const right = point("right", mid(m[0][1], m[1][1]), dx, 1);
+      const left = point("left", mid(m[0][0], m[1][0]), dx, -1);
+      const dual = f.mode === "distort" && isAffineQuad(f.mesh);
+      const choose = (kind: "rotate" | "basisRotate", order: typeof top[], taken?: string) => {
+        const pinned = this._drag?.kind === kind ? this._drag.edge : undefined;
+        const free = order.filter(p => p.edge !== taken);
+        const pos = free.find(p => p.edge === pinned)
+          ?? free.find(p => !this.canPlaceHandle || this.canPlaceHandle(p.pos)) ?? free[0];
+        out.push({ kind, ...pos });
+        return pos.edge;
+      };
+      const reserved = this._drag?.kind === "basisRotate" ? this._drag.edge : undefined;
+      const chosen = choose("rotate", dual ? [top, right, left, bottom] : [top, bottom, right, left], reserved);
+      if (dual) choose("basisRotate", [bottom, left, right, top], chosen);
     }
     return out;
   }
@@ -1187,7 +1211,10 @@ export function integerTranslationOf(rect: Rect, dq: Mesh): { x: number; y: numb
 
 export function layerMaskMapOf(rect: Rect, quad: Mesh): MaskPixelMap | null {
   const rigid = integerRigidOf(rect, quad);
-  if (!rigid) return null;
+  if (!rigid) {
+    const warp = quadWarp(quad);
+    return warp ? projectMask(rect, warp.hinv) : null;
+  }
   const { m11, m12, m21, m22, dx0, dy0, s0x, s0y } = rigid;
   const offsetX = rect.x + s0x - m11 * dx0 - m12 * dy0;
   const offsetY = rect.y + s0y - m21 * dx0 - m22 * dy0;

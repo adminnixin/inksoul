@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AppContext } from "./app-context.ts";
-import { type GenerateOptions, decodeAIImage, imageCache, openAIProvider } from "./ai-images.ts";
+import { type GenerateOptions, capabilities, decodeAIImage, imageCache, imageSizes, openAIProvider } from "./ai-images.ts";
+import { createSelectionEditor } from "./ai-selection-controller.ts";
 import { countViewLeaves } from "./backend/workpiece/painting-view.ts";
 import { resampleBytes } from "./backend/algorithms/resample-bytes.ts";
 import { currentPolicy } from "./deployment-policy.ts";
@@ -24,21 +25,23 @@ export function initAiPanel(ctx: AppContext): void {
   const sheet = byId("aiSheet");
   const prompt = byId<HTMLTextAreaElement>("aiPrompt");
   const keep = byId<HTMLInputElement>("aiKeep");
+  byId("aiModel").textContent = capabilities.label;
+  prompt.maxLength = capabilities.maxPrompt;
   let size: GenerateOptions["size"] = "1024x1024";
   let quality: GenerateOptions["quality"] = "low", moderation: GenerateOptions["moderation"] = "auto";
   const sizeBtn = byId<HTMLButtonElement>("aiSize"), qualityBtn = byId<HTMLButtonElement>("aiQuality");
   const moderationBtn = byId<HTMLButtonElement>("aiModeration");
   const sizeField = mountSelectField(sizeBtn, {
-    items: () => ["1024x1024", "1536x1024", "1024x1536"].map(value => ({ value, label: value.replace("x", " × ") })),
-    value: () => size, onChange: v => { size = v as typeof size; }, band: "modal", ariaLabel: t("ai.size"),
+    items: () => imageSizes.map(value => ({ value, label: value.replace("x", " × ") })),
+    value: () => size, onChange: v => { size = v as typeof size; if (editor.editing) editor.refresh(); }, band: "modal", ariaLabel: t("ai.size"),
   });
   mountSelectField(qualityBtn, {
-    items: () => (["low", "medium", "high"] as const).map(value => ({ value, label: t(`ai.${value}`) })),
-    value: () => quality, onChange: v => { quality = v as typeof quality; }, band: "modal", ariaLabel: t("ai.quality"),
+    items: () => (capabilities.qualities as GenerateOptions["quality"][]).map(value => ({ value, label: t(`ai.${value}`) })),
+    value: () => quality, onChange: v => { quality = v as typeof quality; editor.revokeConsent(); }, band: "modal", ariaLabel: t("ai.quality"),
   });
   mountSelectField(moderationBtn, {
-    items: () => (["auto", "low"] as const).map(value => ({ value, label: t(`ai.${value}`) })),
-    value: () => moderation, onChange: v => { moderation = v as typeof moderation; }, band: "modal", ariaLabel: t("ai.moderation"),
+    items: () => (capabilities.moderation as GenerateOptions["moderation"][]).map(value => ({ value, label: t(`ai.${value}`) })),
+    value: () => moderation, onChange: v => { moderation = v as typeof moderation; editor.revokeConsent(); }, band: "modal", ariaLabel: t("ai.moderation"),
   });
   const key = byId<HTMLInputElement>("aiKey"), keyDetails = byId<HTMLDetailsElement>("aiCredentials");
   const saveKey = byId<HTMLButtonElement>("aiSaveKey"), forgetKey = byId<HTMLButtonElement>("aiForgetKey");
@@ -51,6 +54,7 @@ export function initAiPanel(ctx: AppContext): void {
   let latest: Blob | null = null;
   let initialized = false;
   let sizingDocument = -1;
+  const editor = createSelectionEditor(ctx, { render, show, size: () => size, block: insertionBlock, local: localAction });
 
   const targetArtwork = () => ({ generation: ctx.wp2.documentGeneration, home: session.home });
 
@@ -65,10 +69,14 @@ export function initAiPanel(ctx: AppContext): void {
     saveKey.disabled = busy || !key.value.trim();
     forgetKey.hidden = !configured;
     forgetKey.disabled = busy;
-    submit.disabled = busy || !configured || !prompt.value.trim();
+    editor.render(busy);
+    submit.textContent = t(editor.editing ? "ai.editSubmit" : "ai.generate");
+    submit.disabled = busy || !configured || !prompt.value.trim() || (editor.editing && !editor.ready);
     cancel.hidden = !task;
     cancel.disabled = !!task?.signal.aborted;
-    prompt.disabled = sizeBtn.disabled = qualityBtn.disabled = moderationBtn.disabled = keep.disabled = busy;
+    prompt.disabled = sizeBtn.disabled = qualityBtn.disabled = moderationBtn.disabled = busy;
+    keep.disabled = busy || session.enc.encrypted;
+    if (session.enc.encrypted) keep.checked = false;
     insert.disabled = clear.disabled = busy || !latest;
     byId("aiKeyState").textContent = t(configured ? "ai.keySaved" : "ai.missingKey");
   }
@@ -105,23 +113,26 @@ export function initAiPanel(ctx: AppContext): void {
     const block = insertionBlock();
     if (block) { show(block); return; }
     const target = targetArtwork();
-    const persist = keep.checked;
+    const edit = editor.editing ? editor.take() : null;
+    if (editor.editing && !edit) return;
+    const persist = !edit && keep.checked && !session.enc.encrypted;
     const controller = new AbortController();
     task = controller;
     render();
     show("ai.generating");
     try {
-      const image = await provider.generate({ prompt: prompt.value.trim(), size, quality, moderation }, controller.signal);
-      const pixels = await decodeAIImage(image);
+      const options = { prompt: prompt.value.trim(), size, quality, moderation, ...(edit && { edit: edit.preview.png }) };
+      const image = await provider.generate(options, controller.signal);
+      const pixels = await decodeAIImage(image, options.size);
       if (controller.signal.aborted || !genAiEnabled()) { show("ai.cancelled"); return; }
       // From this point the result is delivered. Commit and remember it before
       // yielding again, so a late click cannot cancel an already applied layer.
-      latest = image;
+      if (!edit) latest = image;
       task = null;
       working = true;
       render();
       let outcome: Key;
-      try { outcome = insertPixels(target, pixels); }
+      try { outcome = edit ? editor.receive(edit, image, pixels) : insertPixels(target, pixels); }
       catch { outcome = "ai.cannotInsert"; }
       show(outcome);
       if (persist) {
@@ -144,14 +155,14 @@ export function initAiPanel(ctx: AppContext): void {
   byId("menuAiImage").addEventListener("click", () => {
     if (!genAiEnabled()) return;
     setMenuOpen(false);
-    openSheet(sheet, { onClose: () => { key.value = ""; render(); } });
+    openSheet(sheet, { onClose: () => { key.value = ""; editor.close(); render(); } });
+    render();
     if (working || task) return;
     if (sizingDocument !== ctx.wp2.documentGeneration) {
       sizingDocument = ctx.wp2.documentGeneration;
       size = ctx.doc.width > ctx.doc.height * 1.2 ? "1536x1024" : ctx.doc.height > ctx.doc.width * 1.2 ? "1024x1536" : "1024x1024";
       sizeField.refresh();
     }
-    if (session.enc.encrypted) keep.checked = false;
     void localAction(async () => {
       if (!initialized) {
         try { latest ??= await imageCache.read(); initialized = true; } catch { show("ai.cacheFailed"); }
@@ -160,7 +171,7 @@ export function initAiPanel(ctx: AppContext): void {
       keyDetails.open = !configured;
     }, "ai.vaultError");
   });
-  prompt.addEventListener("input", render);
+  prompt.addEventListener("input", () => { editor.revokeConsent(); render(); });
   key.addEventListener("input", render);
   saveKey.onclick = () => void localAction(async () => {
     const secret = key.value.trim(); key.value = "";
@@ -174,9 +185,9 @@ export function initAiPanel(ctx: AppContext): void {
   submit.onclick = () => void generate();
   cancel.onclick = () => { task?.abort(); render(); };
   byId("aiClose").onclick = () => closeSheet(sheet);
-  window.addEventListener("inksoul:ai-disabled", () => { task?.abort(); closeSheet(sheet); });
+  window.addEventListener("inksoul:ai-disabled", () => { task?.abort(); editor.reset(); closeSheet(sheet); });
   window.addEventListener("inksoul:ai-reset", () => {
-    task?.abort(); latest = null; configured = false; initialized = false; closeSheet(sheet);
+    task?.abort(); editor.reset(); latest = null; configured = false; initialized = false; closeSheet(sheet);
   });
   insert.onclick = () => void localAction(async () => {
     if (!latest || !genAiEnabled()) return;

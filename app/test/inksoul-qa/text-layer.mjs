@@ -8,7 +8,7 @@ import { copper, decode, downloadFile, hash, merged, openMaskProject, selectionC
 const root = resolve(import.meta.dirname, '../../..');
 const out = resolve(process.env.QA_OUT || resolve(root, '.cache/m4-12-replay'));
 await mkdir(out, {recursive: true});
-const source = resolve(root, 'artifacts/m4-10/ginkgo-selection-reused.ora');
+const source = resolve(import.meta.dirname, '../fixtures/inksoul/ginkgo-selection-reused.ora');
 const sourceBytes = await readFile(source), sourceHash = hash(sourceBytes);
 assert.equal(sourceHash, 'f94e96b72edc5e31f2a5a4f0c3f08038cd957c1246c6654b14f95e9754822cf7');
 const original = await decode(sourceBytes), base = await merged(sourceBytes);

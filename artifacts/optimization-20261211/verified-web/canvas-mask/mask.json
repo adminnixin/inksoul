@@ -1,0 +1,33 @@
+{
+  "srcHash": "dd9062168a61aac858d8e0c78a5fc56728ba5a537b5515c278de108ec6f9c40a",
+  "browser": "159.0.4402.55",
+  "hide": {
+    "changes": 2432,
+    "soft": 302,
+    "mask": "069beafff1f389723fa15a69cb66dd39849569ab12ef6bd29d7100656e6c61b4",
+    "composite": "140167eaf24ad186a27b5073d0851f0403b7cb2f2cd7f65ea853600e56ee0d92"
+  },
+  "restore": {
+    "changes": 1547,
+    "soft": 755,
+    "mask": "ae356ed64c53e7f6bb15191080d461897236cba07919b74e2b84d8b7ba314aec",
+    "composite": "c1263bf6aea97ce9b754814d701b75076a13a80a16d9c5c6477688d872e47a19"
+  },
+  "pixel": {
+    "changes": 125,
+    "soft": 0,
+    "mask": "0fc614f171e940e22cd9b29eafcd2e4f6e54d5e711abb6f235fbba8943712da3",
+    "composite": "b69066bbe3a8c2c11bbb2184146f922474155268c4d9e5f48b8c9b0c78e72c84"
+  },
+  "selected": {
+    "changes": 4035,
+    "soft": 4035,
+    "mask": "afa425ab7a875b004af66de1ec0622d7a2cfefe97dcc1b9c397eb5085cdb34ea",
+    "composite": "5b1cc3afbdd690531631cce208d4df10bc761e822857332aed4b918b8db1705d"
+  },
+  "undoRedo": true,
+  "cancel": true,
+  "artworkUnchanged": true,
+  "reopen": true,
+  "sourceUnchanged": true
+}

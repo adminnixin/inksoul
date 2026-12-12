@@ -1,0 +1,62 @@
+{
+  "ginkgo-autumn.ora": {
+    "sha256": "33bee1abbde34b94990cf2e41af00fa417e92511d7afc5643ed2296c35eb3ddc",
+    "original": "m4-1/ginkgo-autumn.ora"
+  },
+  "ginkgo-caption.ora": {
+    "sha256": "a9dbf111588fe25a29a3baa883f05c32a3a87596f94d4712d5764baa6bde758d",
+    "original": "m4-12/ginkgo-caption.ora"
+  },
+  "ginkgo-flipped-vertical.ora": {
+    "sha256": "417fe4761949c12b10fe8947a39784c0efec64bfa9e5b5c7119c42f9de7ecf55",
+    "original": "m4-7/ginkgo-flipped-vertical.ora"
+  },
+  "ginkgo-flipped.ora": {
+    "sha256": "72dbddb9158cba78441d999525ea762419a0b7a22ff3cab9ec6ede9edb1e9d30",
+    "original": "m4-6/ginkgo-flipped.ora"
+  },
+  "ginkgo-levels.ora": {
+    "sha256": "ca4d18a5eafa4b0cb3a1f7f05ad58b77e41627af331a3b479c16a91cb370ae0c",
+    "original": "m4-13/ginkgo-levels.ora"
+  },
+  "ginkgo-masked.ora": {
+    "sha256": "92a8d20bd0642af141db1be07bc62f127bd19f85c09104b97910918f456d91ce",
+    "original": "m4-2/ginkgo-masked.ora"
+  },
+  "ginkgo-moved.ora": {
+    "sha256": "7dc1cc08e8905dcf16e883d320d11b085c77cbd4d478023f70193deeb59bf886",
+    "original": "m4-4/ginkgo-moved.ora"
+  },
+  "ginkgo-rotated-180.ora": {
+    "sha256": "dd9062168a61aac858d8e0c78a5fc56728ba5a537b5515c278de108ec6f9c40a",
+    "original": "m4-9/ginkgo-rotated-180.ora"
+  },
+  "ginkgo-rotated-cw.ora": {
+    "sha256": "450f524bcd87ad5e27e8164a794f701f97c3f16751df4641e71e640a3916c891",
+    "original": "m4-8/ginkgo-rotated-cw.ora"
+  },
+  "ginkgo-rotated.ora": {
+    "sha256": "ce9cc876081c04867fae81eba8277d56b2b8b320d25b2b20bf560b47431cb9d7",
+    "original": "m4-5/ginkgo-rotated.ora"
+  },
+  "ginkgo-selection-reused.ora": {
+    "sha256": "f94e96b72edc5e31f2a5a4f0c3f08038cd957c1246c6654b14f95e9754822cf7",
+    "original": "m4-10/ginkgo-selection-reused.ora"
+  },
+  "ginkgo-selection.ora": {
+    "sha256": "359303850c27ada848f2b98ee6ee2bf8257464fcfa2d2568b11f1d8e8e464b8f",
+    "original": "m4-3/ginkgo-selection.ora"
+  },
+  "ginkgo.ora": {
+    "sha256": "7a01e4a56d788b5d27c08f4805cf6cba660f43cc25e55c753ba2fb9aab861886",
+    "original": "m3-8/ginkgo.ora"
+  },
+  "two-layer.ora": {
+    "sha256": "e36e92a0f09c4c56e44e9291e4a3275d83d4f0f320cfb3165b45f7e2cc57de9b",
+    "original": "repository"
+  },
+  "watercolor-brush.json": {
+    "sha256": "7cb98f9ea0213ed612255abd52b4351c8e0d94797ac40bb4cfa6ba305f08321d",
+    "original": "m3-5/watercolor-brush.json"
+  }
+}

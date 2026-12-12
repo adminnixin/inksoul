@@ -333,6 +333,11 @@ board.setStrokeActiveHint(() => input.isStrokeActive());
 board.setLiveSyncProvider(() => input.liveMutatedLeaf());
 // 自由变换 commit 烤定走 GPU warp（board.glWarpBakeFn）；lasso 仍 GL-blind，经 provider 拿。
 input.lasso.setWarpBakeProvider(() => board.glWarpBakeFn());
+input.lasso.setHandleVisibility(point => {
+  const { x, y } = board.docToScreen(point.x, point.y);
+  return x >= 9 && y >= 9 && x < innerWidth - 9 && y < innerHeight - 9 &&
+    document.elementFromPoint(x, y) === board.canvas;
+});
 board.setLassoProvider((() => ({
   selection:      doc.selection,
   // fill 模式蚂蚁线 toggle（ADR-0004 修订 v0.6.19）：非 fill 恒显；fill 按 desk（默认开）
@@ -866,6 +871,10 @@ setInterval(() => {
   gallery.refresh();
 }, GALLERY_POLL_MS);
 
-// 无头探针钩子（test/probes/probe-cloud-gate.mjs；不是 API）。
-(globalThis as { __wpProbe?: unknown }).__wpProbe = { isEncryptedBlob: (b: Blob) => appEncryption.isEncryptedBlob(b), pwaReload: () => pwaShell._reload(), allows, gateTune: gateHost.tune, session, gate: gateHost.gate, isUserOffline, requireStore, galleryBackend, galleryAttachment, setGalleryOpen, setPassword, getPassword, lockPasswords: () => lockPasswords(), diag: () => diagText(), editLocked: () => isEditLocked(), wp2begin: (label: string) => { const tok = wp2.begin(label); tok.cancel(); },
-  hasSelection: () => !!doc.selection, floating: () => input.lasso.hasFloating(), canRedo: () => history.canRedo(), tool: () => editMode.current() };
+// Compiled only into the explicitly selected local QA build.
+declare const __INKSOUL_QA__: boolean;
+if (typeof __INKSOUL_QA__ !== "undefined" && __INKSOUL_QA__) {
+  (globalThis as { __wpProbe?: unknown }).__wpProbe = { isEncryptedBlob: (b: Blob) => appEncryption.isEncryptedBlob(b), pwaReload: () => pwaShell._reload(), allows, gateTune: gateHost.tune, session, gate: gateHost.gate, isUserOffline, requireStore, galleryBackend, galleryAttachment, setGalleryOpen, setPassword, getPassword, lockPasswords: () => lockPasswords(), diag: () => diagText(), editLocked: () => isEditLocked(), wp2begin: (label: string) => { const tok = wp2.begin(label); tok.cancel(); },
+    displayBytes: () => board.compositeDisplayBytes(doc.layers, doc.width, doc.height)?.data,
+    hasSelection: () => !!doc.selection, floating: () => input.lasso.hasFloating(), canRedo: () => history.canRedo(), tool: () => editMode.current() };
+}

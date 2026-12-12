@@ -14,9 +14,11 @@ import { reactive } from "../vendor/vue/vue.esm-browser.prod.js";
 import { WEEBPAINT_VERSION } from "./version.ts";
 import { reportError } from "./error-badge.ts";
 import { setBrushColor } from "./color-panel.ts";
-import { thumbBlobFromBytes, setCurrentSessionName, triggerDownload } from "./session.ts";
+import { setCurrentSessionName, triggerDownload } from "./session.ts";
+import { saveFrozenOra } from "./shell/save-frozen-ora.ts";
+import { projectCapacity } from "./project-size.ts";
 import { renderNodesToBytes } from "./backend/doc-render.ts";
-import { encodeDocToOra, decodeOraToPainting, paintingDataToEncodeDoc, parseAppVersion, type DecodedPainting, type ExtraEntries } from "./backend/ora.ts";
+import { decodeOraToPainting, parseAppVersion, type DecodedPainting, type ExtraEntries } from "./backend/ora.ts";
 import { applyLoadedReferences, collectReferenceFilesForSave, clearCarriedReferences } from "./side-windows.ts";   // 参考目录（format 3）：载入灌注/保存收集
 import { FORMAT, judge, fmt, FormatTooNewError } from "./backend/format/migrate.ts";   // 格式版本纪律：按拍子判（app 版本号不参与）
 import { configureFormatNotice, beginFormatNotice, noteNewerMinor, noteTooNewPart, noteNewerApp } from "./format-notice.ts";   // 「更新版本写的」每张画每类最多说一次
@@ -162,6 +164,14 @@ let _esMuted = false;
 let _luggageTag: LuggageTag | null = null;
 let _editSerial = 0;    // file 家编辑计数（histchange/sidecarchange 驱动）
 let _snapSerial = 0;    // 上次盲快照时的计数——「没新内容就不重拍」门
+let _encodedSize: { generation: number; serial: number; bytes: number; encrypted: boolean } | null = null;
+function rememberSize(bytes: number, serial: number, encrypted = _enc.encrypted): void {
+  if (deployment() !== "desktop") return;
+  const generation = wp2.documentGeneration;
+  if (_encodedSize?.generation === generation && _encodedSize.serial > serial) return;
+  _encodedSize = { generation, serial, bytes, encrypted };
+  updateSaveStatus();
+}
 let _snapshotFlight: Promise<void> | null = null;
 let _snapshotRetryAt = 0;
 let _releaseRecoveryTag: (() => void) | null = null;
@@ -199,12 +209,23 @@ function _dropLuggage() {
   }
 }
 
-async function _clearSavedRecovery(): Promise<void> {
-  _snapSerial = _editSerial;
-  const tag = _luggageTag;
-  if (tag && (_releaseRecoveryTag || deployment() !== "desktop")) {
+/** Settle only the revision that was actually written. Wait for a previous
+ * recovery write before removing its record or it can reappear after saving.
+ * A new file binding resets dirty, so re-mark synchronously before any await. */
+async function _finishFileWrite(serial: number, encryptedAs = false): Promise<boolean> {
+  const home = docHome(), generation = wp2.documentGeneration, tag = _luggageTag;
+  const current = () => docHome() === home && wp2.documentGeneration === generation && _luggageTag === tag;
+  if (_editSerial !== serial) _homeAuth.markFileDirty();
+  else _homeAuth.clearFileDirty();
+  _snapSerial = Math.max(_snapSerial, serial);
+  if (_snapshotFlight) await _snapshotFlight;
+  if (!current()) return false;
+  if (tag && (encryptedAs || !fileDirty()) && (_releaseRecoveryTag || deployment() !== "desktop")) {
     await _recoveryStore().dropOnCleanClose(tag).catch(e => reportError(e, "log"));
+    if (!current()) return false;
   }
+  if (fileDirty()) void _snapshotRecovery(true);
+  return true;
 }
 
 /** Only a committed snapshot advances the durable serial. The tag and home checks
@@ -227,6 +248,7 @@ function _snapshotRecovery(force = false): Promise<void> | null {
     if (!stillCurrent()) return;
     const payload = encrypted ? await _packFileHomeContainer(bytes, peek, name) : bytes;
     if (!stillCurrent()) return;
+    rememberSize(payload.size, serial, encrypted);
     if (desktop && !_releaseRecoveryTag) {
       const release = await holdRecoveryTag(tag);
       if (!release) throw new Error("Recovery snapshot is in use");
@@ -304,48 +326,6 @@ function adoptAsTransient(loaded: LoadedDoc, displayName: string, recovery?: {
   updateSaveStatus();
 }
 
-/** settle 安家仪式（transient 专用；verdicts §2.1 单按钮静默 fallback）：
- *  FSA → 系统另存框 → 写文件 → **家变 file**（keeper.setHome 换家即清 dirty=「回家才清」宪法条款）；
- *  无 FSA → download（责任移交 + toast；下载 ≠ 家 → dirty 不清、家不变）。
- *  返回 true = 真安家了。picker 取消（AbortError→null）= 取消，绝不降级重弹。 */
-async function settleToFile(): Promise<boolean> {
-  if (deployment() === "desktop") return saveFileAs();
-  const suggested = `${_transientName ?? galleryDefaultName()}.ora`;
-  _applyPendingForExplicitSave();   // settle 必是显式动作：fill 预览等 pending 一并收口
-  try {
-    if (supportsSaveFilePicker()) {
-      // 顺序纪律：先开 OS 保存框再 encode（picker 要吃 user-gesture 活化，大画 encode 秒级不能排前面）。
-      const h = await pickSaveOraFile(suggested);
-      if (!h) { setStatus(t("ss.saveCancelled")); return false; }
-      const { bytes } = await _encodeCurrentOraWithPeek();
-      await writeHandleBlob(h, bytes);
-      _homeAuth.setHome({ kind: "file", handle: h, fileName: h.name, lastSeenMtime: (await handleMtime(h)) ?? Date.now() });
-      keepLocalFileUnlocked(h);   // 新画刚存成的文件：不锁（这一下保存就是人在建它）
-      _transientName = null;
-      if (_luggageTag) { void _clearSavedRecovery(); }
-      else { _luggageTag = mintLuggageTag(); _snapSerial = _editSerial; }
-      updateSaveStatus();
-      setStatus(t("lf.saved", { name: h.name }));
-      return true;
-    }
-    const { bytes } = await _encodeCurrentOraWithPeek();
-    triggerDownload(bytes, suggested);
-    setStatus(t("ss.settleDownloaded", { name: suggested }), true);   // 下载开始=责任移交（拍板）；没回家，dirty 如实留着
-    return false;
-  } catch (e) {
-    // 兜底降级（探针为主，这里防未知内嵌形态）：picker 被宿主环境禁（SecurityError）→ 按无 FSA 平台
-    //   处理=下载责任移交，别把内部错误串喂给用户（itch 内嵌实锤 2026-08-28）。
-    if ((e as { name?: string })?.name === "SecurityError") {
-      const { bytes } = await _encodeCurrentOraWithPeek();
-      triggerDownload(bytes, suggested);
-      setStatus(t("ss.settleDownloaded", { name: suggested }), true);
-      return false;
-    }
-    reportError(new Error("[settle] save to file failed: " + String(e)), "warning");
-    setStatus(t("lf.saveFailed", { error: errMsg(e) }), true);
-    return false;
-  }
-}
 /** es 重新绑定 store 身份（open/adopt/新建/另存成功）→ 解除残影墙。 */
 function _esRebound() { _esMuted = false; }
 
@@ -377,6 +357,7 @@ async function openLocalFile(handle: LocalFileHandle): Promise<File | null> {
   _enc.encrypted = encOpen != null;
   if (encOpen) setPassword(encOpen.pw);            // 会话密码：后续原位写回打包容器用
   _homeAuth.setHome({ kind: "file", handle, fileName: file.name, lastSeenMtime: file.lastModified });
+  rememberSize(file.size, _editSerial);
   _luggageTag = mintLuggageTag(); _snapSerial = _editSerial;   // T-crash：新家现铸新牌（旧牌上面 leaveLocalDoc 已焚）
   // 打开点快照（P4 §2.7：file 家 revert 锚；session 级挂行李牌，正常关闭随牌焚）——字节现成（刚读的文件），
   //   零重编码。加密件=容器原样入档（encrypted:true）——**明文永不落 IDB**（at-rest 红线，file 家同守）。
@@ -402,90 +383,91 @@ async function _packFileHomeContainer(bytes: Blob, peek: Blob | null, fileName: 
   });
 }
 
-/** Ctrl+S / save 按钮在无地模式的落点：encode → mtime 陈旧对表 → 原子写回句柄。 */
-async function saveLocalFileNow(): Promise<boolean> {
-  const fh = _fileHome();
-  if (!fh) return false;
-  if (fh.handle.readOnly) return saveFileAs();
-  if (_localSaveInFlight) return false;
-  // 锁着（2026-11-08）：不写回这个文件——说清楚、门闪一下。导出 / 另存为不经过这里，照常（逃生口）。
-  if (isEditLocked()) { flashEditLock(); setStatus(t("el.localSaveBlocked"), true); return false; }
-  _localSaveInFlight = true;
-  updateSaveStatus();
-  try {
-    _applyPendingForExplicitSave();
-    if (!(await _gateNewerOverwrite())) { setStatus(t("ss.saveCancelled")); return false; }
-    // 陈旧对表（FS Access 无 etag，mtime 是零成本的 freshness 检查）：文件在我们打开后被外部改过 → 问。
-    if (await handleHasChanged(fh.handle, fh.lastSeenMtime)) {
-      const ok = await openConfirmSheet(t("lf.staleTitle"), t("lf.staleMsg", { name: fh.fileName }));
-      if (!ok) { setStatus(t("ss.saveCancelled")); return false; }
-      fh.handle.acceptExternalChanges?.();
-    }
-    if (docHome() !== fh) return false;
-    const serial = _editSerial;
-    await withBusy(t("ss.savingBusy", { name: fh.fileName }), async () => {
-      const { bytes, peek } = await _encodeCurrentOraWithPeek();
-      await writeHandleBlob(fh.handle, _enc.encrypted ? await _packFileHomeContainer(bytes, peek, fh.fileName) : bytes);
-    });
-    const savedMtime = (await handleMtime(fh.handle)) ?? Date.now();
-    // await 间隙家可能已换（挽留 sheet 期间新文件落地等）——只有仍是同一个家才前移对表基准/清脏
-    //   （旧代码此处改的是已脱钩的对象快照，效果等价；keeper 动词换家后调会响亮 throw，故先对指纹）。
-    if (docHome() === fh) {
-      _homeAuth.patchFileMtime(savedMtime);
-      if (_editSerial === serial) {
-        _homeAuth.clearFileDirty();
-        await _clearSavedRecovery();
-      }
-    }
-    updateSaveStatus();
-    setStatus(t("lf.saved", { name: fh.fileName }));
-    return !session.dirty;
-  } catch (e) {
-    reportError(new Error("[local-file] save failed: " + String(e)), "warning");
-    setStatus(t("lf.saveFailed", { error: errMsg(e) }), true);
-    if (deployment() === "desktop") void _snapshotRecovery(true);
-    return false;
-  } finally {
-    _localSaveInFlight = false;
-    updateSaveStatus();
-  }
-}
-
-// A real Save As changes the current file only after the complete write succeeds.
-// Export remains a copy and deliberately keeps the current home/dirty state.
+// First save, Save As and overwrite share a single writer. A file belongs to the
+// snapshot taken at encode time, never to a later edit or a different document.
 let _localSaveInFlight = false;
-async function saveFileAs(): Promise<boolean> {
+function saveLocalFileNow() { return _saveLocal("overwrite"); }
+function saveFileAs() { return _saveLocal("as"); }
+function settleToFile() { return _saveLocal("first"); }
+
+async function _saveLocal(mode: "overwrite" | "as" | "first"): Promise<boolean> {
   const home = docHome();
   if (!home || home.kind === "gallery" || _localSaveInFlight) return false;
+  if (mode === "first" && home.kind !== "transient") return false;
+  if (mode === "overwrite" && home.kind !== "file") return false;
+  const overwrite = mode === "overwrite" && home.kind === "file" && !home.handle.readOnly;
+  if (overwrite && isEditLocked()) { flashEditLock(); setStatus(t("el.localSaveBlocked"), true); return false; }
+  const generation = wp2.documentGeneration;
+  const current = () => docHome() === home && wp2.documentGeneration === generation;
+  const webFirst = mode === "first" && deployment() !== "desktop";
+  const encrypted = _enc.encrypted;
+  const suggested = home.kind === "file" ? home.fileName : `${_transientName ?? galleryDefaultName()}.ora${encrypted ? ".zip" : ""}`;
   _localSaveInFlight = true;
   updateSaveStatus();
   try {
-    const encrypted = _enc.encrypted;
-    const suggested = home.kind === "file" ? home.fileName : `${_transientName ?? galleryDefaultName()}.ora${encrypted ? ".zip" : ""}`;
-    const handle = await pickSaveOraFile(suggested, { encrypted });
-    if (!handle) { setStatus(t("ss.saveCancelled")); return false; }
-    if (docHome() !== home) return false;
-    _applyPendingForExplicitSave();
+    let handle: LocalFileHandle | null = null;
+    if (overwrite && home.kind === "file") {
+      handle = home.handle;
+      if (!(await _gateNewerOverwrite())) { setStatus(t("ss.saveCancelled")); return false; }
+      if (!current()) return false;
+      const changed = await handleHasChanged(handle, home.lastSeenMtime);
+      if (!current()) return false;
+      if (changed) {
+        const ok = await openConfirmSheet(t("lf.staleTitle"), t("lf.staleMsg", { name: home.fileName }));
+        if (!ok) { setStatus(t("ss.saveCancelled")); return false; }
+        if (!current()) return false;
+        handle.acceptExternalChanges?.();
+      }
+    } else if (!webFirst || supportsSaveFilePicker()) {
+      // The picker must run in the user gesture. Only a blocked picker may fall
+      // back to download. Cancel and a failed write are separate outcomes.
+      try {
+        handle = await pickSaveOraFile(suggested, { encrypted });
+        if (!handle) { setStatus(t("ss.saveCancelled")); return false; }
+      } catch (error) {
+        if (!webFirst || (error as { name?: string })?.name !== "SecurityError") throw error;
+      }
+    }
+    if (!current() || _enc.encrypted !== encrypted || (overwrite && isEditLocked())) return false;
+    if (!_applyPendingForExplicitSave()) return false;
     const serial = _editSerial;
-    await withBusy(t("ss.savingBusy", { name: handle.name }), async () => {
+    const target = handle;
+    const write = async () => {
       const { bytes, peek } = await _encodeCurrentOraWithPeek();
-      await writeHandleBlob(handle, encrypted ? await _packFileHomeContainer(bytes, peek, handle.name) : bytes);
-    });
-    const modified = (await handleMtime(handle)) ?? Date.now();
-    if (docHome() !== home) return false;
-    _esMuted = true;
-    _homeAuth.setHome({ kind: "file", handle, fileName: handle.name, lastSeenMtime: modified });
-    if (_editSerial !== serial) _homeAuth.markFileDirty();
-    _transientName = null;
-    keepLocalFileUnlocked(handle);
-    if (!_luggageTag) _luggageTag = mintLuggageTag();
-    if (_editSerial === serial) await _clearSavedRecovery();
-    setStatus(t("lf.saved", { name: handle.name }));
-    return !session.dirty;
+      if (!current()) return;
+      const data = encrypted ? await _packFileHomeContainer(bytes, peek, target?.name ?? suggested) : bytes;
+      if (!current()) return;
+      rememberSize(data.size, serial, encrypted);
+      if (target) await writeHandleBlob(target, data);
+      else triggerDownload(data, suggested);
+    };
+    if (webFirst) await write();  // the user can keep painting during first save
+    else await withBusy(t("ss.savingBusy", { name: target?.name ?? suggested }), write);
+    if (!current()) return false;
+    if (!target) {
+      setStatus(t("ss.settleDownloaded", { name: suggested }), true);
+      return false; // a download is a copy, never a file binding
+    }
+    const modified = (await handleMtime(target)) ?? Date.now();
+    if (!current()) return false;
+    if (overwrite) _homeAuth.patchFileMtime(modified);
+    else {
+      _esMuted = true;
+      _homeAuth.setHome({ kind: "file", handle: target, fileName: target.name, lastSeenMtime: modified });
+      _transientName = null;
+      keepLocalFileUnlocked(target);
+      _luggageTag ??= mintLuggageTag();
+    }
+    if (!await _finishFileWrite(serial)) return false;
+    const newer = fileDirty() || isMidOperation() || fillPreviewActive();
+    setStatus(t(newer ? "lf.savedEarlier" : "lf.saved", { name: target.name }), newer);
+    return !newer;
   } catch (error) {
-    reportError(new Error("[save-as] " + errMsg(error)), "warning");
-    setStatus(t("lf.saveFailed", { error: errMsg(error) }), true);
-    if (deployment() === "desktop") void _snapshotRecovery(true);
+    reportError(new Error("[local-file] save failed: " + errMsg(error)), "warning");
+    if (current()) {
+      setStatus(t("lf.saveFailed", { error: errMsg(error) }), true);
+      if (deployment() === "desktop") void _snapshotRecovery(true);
+    }
     return false;
   } finally {
     _localSaveInFlight = false;
@@ -508,6 +490,7 @@ async function saveForDesktopClose(): Promise<boolean> {
 async function leaveLocalDoc(): Promise<boolean> {
   const kind = _localHomeKind();
   if (!kind) return true;
+  if (_localSaveInFlight) { setStatus(t("lf.waitForSave"), true); return false; }
   if (fileDirty()) {
     const label = kind === "file" ? _fileHome()!.fileName : (_transientName ?? "");
     const c = await openChoiceSheet<"save" | "discard">(t(kind === "file" ? "lf.leaveTitle" : "lf.leaveTransientTitle"), label, [
@@ -633,20 +616,21 @@ function _buildOraMeta() {
 //   且不阻塞用户（tile 不可变 ⇒ 后续编辑全是 CoW 新 tile）。达意实现 spec「保存阻塞锁写不锁读」，
 //   比字面锁更强——待追认（S8 报告拍板清单）。
 async function _encodeCurrentOraWithPeek(): Promise<{ bytes: Blob; peek: Blob | null }> {
+  // The layer tree has a hole while a cut transform is live. Never persist
+  // that intermediate state, including from an implicit/background writer.
+  if (wp2.floatLayer.view()) throw new Error(t("la.commitFailed"));
   // merged（GL 合成字节，C3 全字节管线）与 freeze 在**同一同步刻**取自活 doc → mergedimage/缩略图/
   //   层数据三者一致。GL 不可用（context lost 中的 autosave）→ merged=null：ora 用透明占位、
   //   peek 省略——层数据照常落盘。
   const merged = renderNodesToBytes(doc.layers, doc.width, doc.height);
   // v2 冻结形（T3b-2）：exportData 当场拷出全部字节（同步刻，与 merged 同源一致）→ 编码期任何
   //   编辑都追不进快照；无句柄、无 dispose。paintingDataToEncodeDoc 只是纯切片视图。
-  const frozen = paintingDataToEncodeDoc(wp2.exportData());
+  const frozen = wp2.exportData();
   const meta = _buildOraMeta();
   // timelapse：drain 运动帧 + 用**同一份 merged** 现编尾帧（与 mergedimage 同刻同源；merged=null → 冻结 passthrough）。
   //   在 frozen 之后 await——层快照已同步冻结，录像编码的 await 间隙不撕存档。自愈在内，绝不 throw。
   const timelapse = await timelapseForSave(merged);
-  const bytes = await encodeDocToOra(frozen, { ...meta, mergedBytes: merged, wroteWith: WEEBPAINT_VERSION, timelapse }) as Blob;
-  const peek = merged ? await thumbBlobFromBytes(merged, 256) : null;
-  return { bytes, peek };
+  return saveFrozenOra({ frozen, opts: { ...meta, mergedBytes: merged, wroteWith: WEEBPAINT_VERSION, timelapse } });
 }
 
 // ---- blank-unnamed 自检 ----
@@ -843,9 +827,14 @@ async function _dropCheckpoint(name: string) {
 //   只挂**显式**保存/退出：implicit（autosave / pagehide / beforeunload 偷存）保持 interrupt=cancel
 //   语义，不背着用户 commit。换文档（open/new/导入）不走这里——走 _gateFillOnSwitch 挽留门
 //   （user 2026-08-21，supersede 旧「切换=丢弃」拍板）。commitFillNow 预览没挂着时是 no-op。
-function _applyPendingForExplicitSave() {
-  if (editMode.hasPendingTransient()) editMode.applyPendingTransient();
+function _applyPendingForExplicitSave(): boolean {
+  if (editMode.hasPendingTransient() && editMode.applyPendingTransient() === false) return false;
   commitFillNow();
+  if (wp2.floatLayer.view() || isMidOperation()) {
+    setStatus(t("lf.finishGesture"), true);
+    return false;
+  }
+  return true;
 }
 
 // ---- 显式换文档挽留门（user 2026-08-21：「换文档如果走丢弃，文案里要有提示，而且要弹窗挽留」）----
@@ -854,16 +843,10 @@ function _applyPendingForExplicitSave() {
 // （sheets 的 busy 内弹窗守卫会 throw）；且排在「保存旧 doc」之前——apply 分支 commit 的像素要搭原有
 // `if (es.isDirty()) await saveNow()` 的车落盘。
 //
-// 浮层变换（hasFloating）**核实后不进这门**（2026-08-21 核实，别凭直觉补）：
-//   ① float 只存在于 enterTransient("transform", { apply: _commitTransform }) 括号内——全部 4 个 lift
-//      调用点（toolbar 变换按钮 / selection-ops Ctrl+D / import-image 导入为图层 / 粘贴越界直取）都成对进 transient；
-//   ② lift 本身是令牌整点 → wp:histchange → es 必脏，且 autosave 被 isMidOperation（app.ts:321，含
-//      hasFloating）挡着不会中途洗净；
-//   ③ 于是 openItem/newDoc/openLocalFile 的 `if (es.isDirty()) await saveNow()`（显式、非 implicit）必然
-//      走进 saveNow 的 applyPendingTransient（v0.10.15 起）→ 浮层被**自动应用**落盘，不丢、无需挽留。
-//   已知例外：blur/pagehide 的崩溃 flush（es.start 的 persist(false)）会在浮层挂着时洗净 dirty——那是
-//   crash-safety 语义（interrupt=cancel），不归此门管；fill 无此豁免正因为它连 saveNow 都不收口。
+// A failed warp keeps the floating pixels intact. Stop before changing the
+// document, even when an implicit save has left the editor apparently clean.
 async function _gateFillOnSwitch(): Promise<boolean> {
+  if (wp2.floatLayer.view() && (editMode.applyPendingTransient() === false || wp2.floatLayer.view())) return false;
   return gateFillOnDocSwitch(() =>
     openChoiceSheet<"apply" | "discard">(t("ss.fillPendingTitle"), t("ss.fillPendingMsg"), [
       { label: t("ss.fillPendingApply"), value: "apply", primary: true },
@@ -884,7 +867,7 @@ async function saveNow(opts: { implicit?: boolean; commitPending?: boolean } = {
   }
   if (!_activeName()) return;   // gallery 家恒有名；防御保持旧守卫
   if (_docIsBlankUnnamed()) return;
-  if (editMode.hasPendingTransient()) { if (opts.implicit) return; editMode.applyPendingTransient(); }
+  if (editMode.hasPendingTransient() && (opts.implicit || editMode.applyPendingTransient() === false)) return;
   if (opts.commitPending && !opts.implicit) commitFillNow();   // 显式保存入口（Ctrl+Shift+S 等）自带收口
   if (_loadedDocIsNewer && !_loadedDocNewerConfirmed) {   // 第二层：较新 app 写的画
     if (opts.implicit) return;   // 自动保存不替人决定（editor-session 那头的 mayWrite 闸同样挡着）
@@ -926,7 +909,7 @@ async function saveAndPush() {
   if (_localHomeKind() === "transient") { await settleToFile(); return; }   // transient：保存 = 安家仪式（P2）
   const name = _activeName();
   if (!name) { setStatus(t("ss.noDocCannotSave"), true); return; }
-  _applyPendingForExplicitSave();   // Ctrl+S/save 按钮 = 显式保存：fill 预览 commit + transient apply（QA 2026-08-21）
+  if (!_applyPendingForExplicitSave()) return;   // Ctrl+S/save 按钮 = 显式保存：fill 预览 commit + transient apply（QA 2026-08-21）
   if (!(await _gateNewerOverwrite())) { setStatus(t("ss.notPushedNewer"), true); return; }   // 第二层：较新 app 写的画，覆盖前确认（取消 = 本地云端都不动）
   _pushInFlight = true;
   updateSaveStatus();
@@ -953,43 +936,59 @@ async function saveAndPush() {
  *  磁盘上的**旧明文文件原样留着**（我们绝不删用户文件）——状态行明说，处置归用户。 */
 async function _encryptFileHome(): Promise<void> {
   const fh = _fileHome();
-  if (!fh) return;
+  if (!fh || _localSaveInFlight) return;
   if (_enc.encrypted) { setStatus(t("ss.alreadyEncrypted")); return; }
-  const fresh = isFreshPasswordSetup();   // ③（2026-09-09）：首次创建的密码只有真封出一份容器才算数
-  const pw = await ensureNewPassword();
-  if (pw == null) { setStatus(t("ss.cancelled")); return; }
+  const generation = wp2.documentGeneration;
+  const current = () => docHome() === fh && wp2.documentGeneration === generation;
+  const fresh = isFreshPasswordSetup();
   const suggested = `${stripSessionExt(fh.fileName)}.ora.zip`;
-  let ok = false;
+  let ok = false, passwordChosen = false;
+  _localSaveInFlight = true;
+  updateSaveStatus();
   try {
-    if (!supportsSaveFilePicker()) {
-      // 下载形态：容器下载=副本，当前打开的仍是明文文件——诚实说清，不装作已加密。
-      const { bytes, peek } = await _encodeCurrentOraWithPeek();
-      const container = await appEncryption.packContainer({ dataBytes: new Uint8Array(await bytes.arrayBuffer()), fileName: stripSessionExt(fh.fileName), ext: "ora", peek: peek ? new Uint8Array(await peek.arrayBuffer()) : null, password: pw });
-      triggerDownload(container, suggested);
-      ok = true;   // 容器副本已封出（用的就是这把密码）
-      setStatus(t("lf.encDownloadedCopy", { name: suggested }), true);
-      return;
-    }
-    const h = await pickSaveOraFile(suggested, { encrypted: true });   // 先 picker 后 encode（gesture 纪律，settle 同款）
-    if (!h) { setStatus(t("ss.cancelled")); return; }
-    setPassword(pw);
-    const { bytes, peek } = await _encodeCurrentOraWithPeek();
+    const pw = await ensureNewPassword();
+    if (pw == null) { setStatus(t("ss.cancelled")); return; }
+    passwordChosen = true;
+    if (!current()) return;
+    const picker = supportsSaveFilePicker();
+    const target = picker ? await pickSaveOraFile(suggested, { encrypted: true }) : null;
+    if (!current()) return;
+    if (picker && !target) { setStatus(t("ss.cancelled")); return; }
+    if (!_applyPendingForExplicitSave()) return;
+    const serial = _editSerial;
     await withBusy(t("ss.encryptingBusy", { name: fh.fileName }), async () => {
-      const container = await appEncryption.packContainer({ dataBytes: new Uint8Array(await bytes.arrayBuffer()), fileName: stripSessionExt(fh.fileName), ext: "ora", peek: peek ? new Uint8Array(await peek.arrayBuffer()) : null, password: pw });
-      await writeHandleBlob(h, container);
+      const { bytes, peek } = await _encodeCurrentOraWithPeek();
+      if (!current()) return;
+      const container = await appEncryption.packContainer({
+        dataBytes: new Uint8Array(await bytes.arrayBuffer()), fileName: stripSessionExt(fh.fileName),
+        ext: "ora", peek: peek ? new Uint8Array(await peek.arrayBuffer()) : null, password: pw,
+      });
+      if (!current()) return;
+      rememberSize(container.size, serial, true);
+      if (target) await writeHandleBlob(target, container);
+      else triggerDownload(container, suggested);
+      ok = true;
     });
-    ok = true;
+    if (!ok || !current()) return;
+    if (!target) { setStatus(t("lf.encDownloadedCopy", { name: suggested }), true); return; }
+    const modified = (await handleMtime(target)) ?? Date.now();
+    if (!current()) return;
+    const wasUnlocked = !isEditLocked();
+    setPassword(pw);
     _enc.encrypted = true;
-    const wasUnlocked = !isEditLocked();   // 加密不归锁管：解着的还解着、锁着的还锁着（句柄换了，把解着的状态带过去）
-    _homeAuth.setHome({ kind: "file", handle: h, fileName: h.name, lastSeenMtime: (await handleMtime(h)) ?? Date.now() });
-    if (wasUnlocked) keepLocalFileUnlocked(h);
-    await _clearSavedRecovery(); // The encrypted file has replaced the old snapshot as the saved version.
+    _homeAuth.setHome({ kind: "file", handle: target, fileName: target.name, lastSeenMtime: modified });
+    if (wasUnlocked) keepLocalFileUnlocked(target);
+    if (!await _finishFileWrite(serial, true)) return;
+    const newer = fileDirty() || isMidOperation() || fillPreviewActive();
+    setStatus(t(newer ? "lf.savedEarlier" : "lf.encSavedAs", { name: target.name }), true);
+  } catch (error) {
+    reportError(new Error("[encrypt-file] failed: " + errMsg(error)), "warning");
+    if (current()) setStatus(t("lf.saveFailed", { error: errMsg(error) }), true);
+  } finally {
+    if (fresh && passwordChosen && !ok) rollbackFreshPassword();
+    _localSaveInFlight = false;
     updateSaveStatus();
-    setStatus(t("lf.encSavedAs", { name: h.name }), true);
-  } catch (e) {
-    reportError(new Error("[encrypt-file] failed: " + String(e)), "warning");
-    setStatus(t("lf.saveFailed", { error: errMsg(e) }), true);
-  } finally { if (fresh && !ok) rollbackFreshPassword(); }   // 取消 picker / 失败 → 空头新密码 + verifier 撤销
+  }
 }
 
 async function encryptCurrent() {
@@ -1055,7 +1054,7 @@ async function renameCurrentSession({ suggested, reason }: { suggested?: string;
   const home = docHome();
   if (home?.kind === "file") { setStatus(t("lf.renameNotSupported"), true); return null; }
   if (home?.kind !== "gallery") { setStatus(t("ss.renameNeedsHome"), true); return null; }
-  editMode.applyPendingTransient();
+  if (editMode.applyPendingTransient() === false) return null;
   const oldName = _activeName()!;
   let candidate = suggested || oldName;
   let note = "";
@@ -1107,7 +1106,7 @@ async function _leaveDocUnsaved(): Promise<void> {
 async function exitCanvasToGallery() {
   // 显式离开编辑场景：pending 先收口再落盘（QA 2026-08-21——此前 exit 是先 flushAndPush 再等
   //   setGalleryOpen 里 apply transient：浮层挖洞的半成品先被推上了云）。
-  _applyPendingForExplicitSave();
+  if (!_applyPendingForExplicitSave()) return;
   if (!(await leaveLocalDoc())) return;   // 无地且脏 → 问；取消 = 留在画布
   const name = _activeName();
   if (name) {
@@ -1336,7 +1335,7 @@ function beginLazyBlank(): void {
 // 另存为：当前内容写新身份（旧的不动）+ 切到新名继续编辑。
 // 无地模式下另存为 = **收编入库**：无地 doc 获得 store 身份，本地文件留在原处不再跟踪。
 async function saveAs(newName: string): Promise<void> {
-  _applyPendingForExplicitSave();   // 显式保存：fill 预览也收口（topbar 侧只 apply 了 transient）
+  if (!_applyPendingForExplicitSave()) return;   // 显式保存：fill 预览也收口（topbar 侧只 apply 了 transient）
   // 加密的画另存 = 新身份也是容器（规则书 §1 第 5 条：加密作品出门默认容器；WeebPaint 06-11 就是这么定的，saveAs 这条路漏了）。
   //   store 对「已是容器」原样透传，新文件落本地、上云都是密文；明文一个字节都不落。
   const wasEncrypted = _enc.encrypted;
@@ -1469,13 +1468,13 @@ async function flushBeforeReload(): Promise<boolean> {
   if (!name || _docIsBlankUnnamed()) return true;
   const pending = editMode.hasPendingTransient();
   if (!es.isDirty() && !es.isPushPending() && !pending) return true;
-  if (!galleryOnline()) { _applyPendingForExplicitSave(); await saveNow(); return true; }
+  if (!galleryOnline()) { if (!_applyPendingForExplicitSave()) return false; await saveNow(); return true; }
   const choice = await openChoiceSheet<"save" | "local">(t("upd.unsavedTitle", { name }), t("upd.unsavedMsg"), [
     { label: t("upd.saveAndReload"), value: "save", primary: true },
     { label: t("upd.reloadOnly"), value: "local" },
   ]);
   if (!choice) return false;
-  _applyPendingForExplicitSave();
+  if (!_applyPendingForExplicitSave()) return false;
   if (!(await _gateNewerOverwrite())) { setStatus(t("ss.saveCancelled")); return false; }   // 第二层：较新 app 写的画，取消 = 不刷新
   if (choice === "local") { await saveNow(); return true; }
   await withBusy(t("ss.savingBusy", { name }), async () => {
@@ -1537,6 +1536,11 @@ export const session = {
    *  两个平行可选字段就是当年「无地双墙」一类事故的温床，联合类型让错分支在编译期死。 */
   get home() { return docHome(); },
   get loadingDoc() { return _loadingDoc; },
+  get projectCapacity() {
+    const size = _encodedSize;
+    if (!size || size.generation !== wp2.documentGeneration || size.encrypted !== _enc.encrypted) return null;
+    return { ...projectCapacity(size.bytes), stale: size.serial !== _editSerial };
+  },
   get loadedDocIsNewer() { return _loadedDocIsNewer; },               // 第二层（save-status 红边读）
   get loadedDocNewerConfirmed() { return _loadedDocNewerConfirmed; },
   get dirty() { return _localHomeKind() ? fileDirty() : (es ? es.isDirty() : false); },   // 内存脏（save-status/beforeunload 用；file/transient 家走 keeper 脏轨）
@@ -1576,10 +1580,18 @@ export const session = {
   async readEncryptedBytes(): Promise<EncryptedBlob | Blob | null> {
     const name = _activeName();
     if (!name) {   // 加密的文件家：磁盘上就是容器，按现在的内容封一份（口令不在 = null，绝不给明文）
-      const fh = _fileHome();
-      if (!fh || !_enc.encrypted || !getPassword(null)) return null;
+      const home = docHome(), generation = wp2.documentGeneration;
+      if (!home || home.kind === "gallery" || !_enc.encrypted || !getPassword(null)) return null;
+      if (!_applyPendingForExplicitSave()) throw new Error(t("lf.finishGesture"));
+      const serial = _editSerial;
+      const fileName = home.kind === "file" ? home.fileName : (_transientName || t("nd.untitled"));
+      const current = () => docHome() === home && wp2.documentGeneration === generation && _enc.encrypted;
       const { bytes, peek } = await _encodeCurrentOraWithPeek();
-      return _packFileHomeContainer(bytes, peek, fh.fileName);
+      if (!current()) return null;
+      const copy = await _packFileHomeContainer(bytes, peek, fileName);
+      if (!current()) return null;
+      rememberSize(copy.size, serial, true);
+      return copy;
     }
     await saveNow();                              // 未保存编辑先落盘（seal 会在写入前包壳 → 落地即密文）
     return await _file(name).getEncryptedBlob();
@@ -1588,8 +1600,10 @@ export const session = {
    *  与显式保存同一落盘形（_encodeCurrentOraWithPeek：meta+timelapse+mergedimage）；加密作品也出
    *  明文——内存本就是解密态，入口 sheet 文案已说清。纯导出副本：不落库、不碰 es/_fileHome() 身份。 */
   async encodeCurrentOra(): Promise<Blob> {
-    _applyPendingForExplicitSave();   // 显式导出动作：fill 预览等 pending 一并收口（同 saveAs 首行）
+    if (!_applyPendingForExplicitSave()) throw new Error(t("lf.finishGesture"));   // 显式导出动作：fill 预览等 pending 一并收口（同 saveAs 首行）
+    const generation = wp2.documentGeneration, serial = _editSerial;
     const { bytes } = await _encodeCurrentOraWithPeek();
+    if (generation === wp2.documentGeneration && !_enc.encrypted) rememberSize(bytes.size, serial, false);
     return bytes;
   },
   // revert v2（P4 2026-08-26）：列表/按档读/undo-revert 封存。旧 readCheckpoint(name) 单槽面已退役。

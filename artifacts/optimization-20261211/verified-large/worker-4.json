@@ -1,0 +1,13 @@
+{
+  "workers": [
+    "save-156d6397ee2c.js",
+    "save-156d6397ee2c.js",
+    "save-156d6397ee2c.js",
+    "save-156d6397ee2c.js",
+    "save-156d6397ee2c.js",
+    "save-156d6397ee2c.js"
+  ],
+  "attempts": 1,
+  "identicalBytes": true,
+  "treeAndCompositeEqual": true
+}

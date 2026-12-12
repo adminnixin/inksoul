@@ -67,8 +67,14 @@ $script:taskNativeControls=@()
   }
   return $true
 },[IntPtr]::Zero)
-$taskNodes=$taskElement.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
-$taskSummary=@($taskNodes | ForEach-Object { if($_.Current.ControlType.ProgrammaticName -match 'Edit|Button|ComboBox') { [ordered]@{type=$_.Current.ControlType.ProgrammaticName;id=$_.Current.AutomationId;name=$_.Current.Name} } })
+# Shell folder items are virtualized and may disappear while FindAll runs.
+# Choosing a file needs only the PID-bound native controls above.
+$taskNodes=@()
+$taskSummary=@()
+if ($Action -eq 'inspect' -or $Action -eq 'overwrite') {
+  $taskNodes=$taskElement.FindAll([System.Windows.Automation.TreeScope]::Descendants,[System.Windows.Automation.Condition]::TrueCondition)
+  $taskSummary=@($taskNodes | ForEach-Object { if($_.Current.ControlType.ProgrammaticName -match 'Edit|Button|ComboBox') { [ordered]@{type=$_.Current.ControlType.ProgrammaticName;id=$_.Current.AutomationId;name=$_.Current.Name} } })
+}
 if($CapturePath) {
  $taskRect=$taskElement.Current.BoundingRectangle
  $taskBitmap=New-Object Drawing.Bitmap ([int]$taskRect.Width),([int]$taskRect.Height)

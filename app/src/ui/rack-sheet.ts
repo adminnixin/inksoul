@@ -9,11 +9,16 @@
 //
 // 纯派生（collectFolders/brushesInFolder/smoothstepRadialGradient）在 brush-rack-view.js（node 可测）。
 
-import { createApp, defineComponent, computed } from "../../vendor/vue/vue.esm-browser.prod.js";
+import { createApp, defineComponent, computed, ref, watch, onUnmounted } from "../../vendor/vue/vue.esm-browser.prod.js";
 import { VUE_RENDER } from "../vue-render.ts";   // #89：模板构建时编好（SSoT = src/vue-templates.ts），运行时零 eval
 import { collectFolders, brushesInFolder, smoothstepRadialGradient } from "../brush-rack-view.ts";
 import { t } from "../i18n/index.ts";
 import type { Brush } from "../brush-types.ts";
+import { freehandToolForPreset } from "../brushes.ts";
+import { getPressureLevel } from "../common/pressure-level.ts";
+import { resolveBrush } from "../common/resolved-brush.ts";
+import { BrushTrialRenderer } from "../brush-trial-renderer.ts";
+import { drawSample } from "./brush-trial-pad.ts";
 
 export interface RackSheetOpts {
   defaultFolder: string;
@@ -26,9 +31,92 @@ export interface RackSheetOpts {
   onEditBrush(id: string): void;
   onReset(): void;
 }
-export interface RackSheetHandle { unmount(): void; }
+export interface RackSheetHandle { setOpen(show: boolean): void; unmount(): void; }
+
+const MAX_PREVIEW_SIZE = 46;
+const CACHE_LIMIT = 48;
+const sizeLabel = (b: Brush) => Math.round((b.size?.base ?? 1) * 10) / 10 + " px";
+
+// Reuse the trial renderer for all tiles. Cached pixels stay in memory, never
+// in a painting or the synchronized brush collection. Stop work on close.
+function previewQueue(el: HTMLElement) {
+  const cache = new Map<string, ImageData>();
+  let renderer: BrushTrialRenderer | null = null;
+  let frame: number | null = null;
+  let observer: IntersectionObserver | null = null;
+  const pending = new Map<HTMLCanvasElement, Brush>();
+  function stop() {
+    observer?.disconnect();
+    observer = null;
+    pending.clear();
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+  }
+  function paint(canvas: HTMLCanvasElement, preset: Brush) {
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    const tool = freehandToolForPreset(preset.tool) ?? "brush";
+    const brush = resolveBrush({preset, size: Math.min(preset.size?.base ?? 1, MAX_PREVIEW_SIZE),
+      opacity: preset.defaultOpa, color: "#302c29"});
+    const key = JSON.stringify([tool, getPressureLevel(), brush]);
+    let sample = cache.get(key);
+    if (sample) cache.delete(key);
+    else {
+      if (!renderer) {
+        const scratch = document.createElement("canvas");
+        scratch.width = canvas.width;
+        scratch.height = canvas.height;
+        renderer = new BrushTrialRenderer(scratch);
+      }
+      drawSample(renderer, brush, tool, canvas.width, canvas.height);
+      sample = new ImageData(renderer.snapshot(), canvas.width, canvas.height);
+      if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+    }
+    cache.set(key, sample);
+    context.putImageData(sample, 0, 0);
+    // Recolor the exact coverage with the current theme's ink.
+    context.globalCompositeOperation = "source-in";
+    context.fillStyle = getComputedStyle(canvas).color;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.globalCompositeOperation = "source-over";
+    canvas.dataset.preview = "ready";
+  }
+  function flush() {
+    frame = null;
+    const start = performance.now();
+    for (const [canvas, brush] of pending) {
+      pending.delete(canvas);
+      try { paint(canvas, brush); }
+      catch { canvas.dataset.preview = "unavailable"; } // nib and name stay usable
+      if (performance.now() - start >= 5) break;
+    }
+    if (pending.size) frame = requestAnimationFrame(flush);
+  }
+  function update(brushes: Brush[]) {
+    stop();
+    const grid = el.querySelector(".brush-rack-grid");
+    if (!grid || !brushes.length) return;
+    const presets = new Map(brushes.map(b => [b.id, b]));
+    const active = observer = new IntersectionObserver(entries => {
+      if (observer !== active) return;
+      for (const entry of entries) {
+        const canvas = entry.target as HTMLCanvasElement;
+        const preset = presets.get(canvas.dataset.brush!);
+        if (entry.isIntersecting && preset) pending.set(canvas, preset);
+        else pending.delete(canvas);
+      }
+      if (pending.size && frame === null) frame = requestAnimationFrame(flush);
+    }, { root:grid, rootMargin:"96px 0px" });
+    for (const c of grid.querySelectorAll<HTMLCanvasElement>("canvas[data-brush]")) {
+      c.dataset.preview = "pending";
+      observer.observe(c);
+    }
+  }
+  return { stop, update, dispose() { stop(); renderer?.dispose(); cache.clear(); } };
+}
 
 export function mountRackSheet(el: HTMLElement, opts: RackSheetOpts): RackSheetHandle {
+  const visible = ref(false);
   const Comp = defineComponent({
     setup() {
       const brushes = computed(() => opts.getBrushes());
@@ -42,6 +130,14 @@ export function mountRackSheet(el: HTMLElement, opts: RackSheetOpts): RackSheetH
       const tiles = computed(() => brushesInFolder(brushes.value, effectiveFolder.value, opts.defaultFolder));
       const activeId = computed(() => opts.getActiveId());
 
+      const queue = previewQueue(el);
+      watch([visible, tiles], () => {
+        if (visible.value) queue.update(tiles.value);
+        else queue.stop();
+      }, { flush: "post" });
+      onUnmounted(queue.dispose);
+      const previewHint = (b: Brush) => b.name + " · " + sizeLabel(b) +
+        (b.size?.base > MAX_PREVIEW_SIZE ? " · " + t("rs.scaled") : "");
       function tileStyle(b: Brush) {
         const s: Record<string, string> = { background: smoothstepRadialGradient(b.shape?.hardness ?? 1) };
         if (b.shape?.kind === "ellipse") s.transform = `rotate(${b.shape.rotation}deg) scaleY(${b.shape.aspect})`;
@@ -55,7 +151,7 @@ export function mountRackSheet(el: HTMLElement, opts: RackSheetOpts): RackSheetH
         ["素描", t("bn.sketch")], ["线描", t("bn.lines")], ["上色", t("bn.color")]]);
       function folderLabel(f: string): string { return factoryFolderLabels.get(f) ?? f; }
       return {
-        brushes, rackEmpty, folders, effectiveFolder, tiles, activeId, tileStyle, folderLabel,
+        brushes, rackEmpty, folders, effectiveFolder, tiles, activeId, tileStyle, folderLabel, sizeLabel, previewHint,
         selectFolder: opts.onSelectFolder, selectBrush: opts.onSelectBrush,
         editBrush: opts.onEditBrush, reset: opts.onReset, L,
       };
@@ -65,5 +161,5 @@ export function mountRackSheet(el: HTMLElement, opts: RackSheetOpts): RackSheetH
 
   const app = createApp(Comp);
   app.mount(el);
-  return { unmount() { app.unmount(); } };
+  return { setOpen(show) { visible.value = show; }, unmount() { app.unmount(); } };
 }

@@ -1,6 +1,7 @@
 import { describe, it, eq, assert } from './runner.mjs';
 import { createDesktopFileHandle } from '../src/desktop-files.ts';
 import { writeHandleBlob } from '../src/local-file-session.ts';
+import { projectCapacity,PROJECT_LIMIT,MIB } from "../src/project-size.ts";
 
 const info = (revision='original') => ({id:'opaque-grant',name:'绘画 空格.ora',path:'C:\\art\\绘画 空格.ora',exists:true,readOnly:false,modifiedMs:123,revision});
 function packet(metadata, text) {
@@ -8,6 +9,22 @@ function packet(metadata, text) {
   const out=new Uint8Array(4+h.length+b.length);new DataView(out.buffer).setUint32(0,h.length,true);out.set(h,4);out.set(b,4+h.length);return out.buffer;
 }
 describe('native file adapter',()=>{
+  it('matches the desktop ceiling at 256 MiB and distinguishes the very first excess byte',async()=>{
+    eq(PROJECT_LIMIT,268435456);
+    eq(projectCapacity(200*MIB).close,false);
+    eq(projectCapacity(205*MIB).close,true);
+    eq(projectCapacity(255*MIB).left,1);
+    eq(projectCapacity(PROJECT_LIMIT).over,false);
+    eq(projectCapacity(PROJECT_LIMIT+1).over,true);
+    assert(projectCapacity(PROJECT_LIMIT+1).used>256);
+    const h=createDesktopFileHandle(info(),async()=>{throw new Error('should not touch the native writer');});
+    const w=await h.createWritable();
+    for (const size of [1,PROJECT_LIMIT-1,PROJECT_LIMIT]) await w.write({size});
+    for (const size of [0,PROJECT_LIMIT+1]){
+      let err;try{await w.write({size});}catch(e){err=e;}
+      assert(err?.message.includes('256 MiB'));
+    }
+  });
   it('binary read preserves Unicode filename, timestamp and bytes',async()=>{
     const handle=createDesktopFileHandle(info(),async()=>packet(info(),'project data'));
     const file=await handle.getFile();eq(file.name,info().name);eq(file.lastModified,123);eq(await file.text(),'project data');

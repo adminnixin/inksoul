@@ -15,8 +15,9 @@ export const snapshotOra = async page => Buffer.from(await page.evaluate(async (
 export async function fileMenu(page) {
   await page.locator('#menuButton').click(); await page.locator('[data-menu-tab="file"]').click();
 }
-export async function openMaskProject(browser, path, errors) {
+export async function openMaskProject(browser, path, errors, initialize) {
   const context = await browser.newContext({ viewport: {width: 1330, height: 870}, locale: 'zh-CN', serviceWorkers: 'block', acceptDownloads: true });
+  if (initialize) await initialize(context);
   await context.addInitScript(() => { window.showOpenFilePicker = undefined; window.showSaveFilePicker = undefined; });
   const page = await context.newPage(); page.setDefaultTimeout(9000); page.on('pageerror', err => errors.push(err.message));
   await page.goto(process.env.QA_URL || 'http://127.0.0.1:4317/');

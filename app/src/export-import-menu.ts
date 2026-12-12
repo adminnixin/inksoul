@@ -26,6 +26,7 @@ import { hasGallery } from "./gallery-capability.ts";
 import { openChoiceSheet } from "./sheets.ts";
 import { runSaveAsFlow } from "./topbar-menu.ts";   // hub「复制一份到图库」= 原另存为（逻辑在 topbar-menu，红线原样）
 import { deployment } from "./deployment.ts";
+import { flattenViewLeaves } from "./backend/workpiece/painting-view.ts";
 import { supportsSaveFilePicker, pickSaveOraFile, writeHandleBlob } from "./local-file-session.ts";
 import { triggerDownload, shareOrDownloadBlob, copyImageToClipboard, readImageFromClipboard, printImageBlob, printImageInNewWindow, prefersShare } from "./session.ts";
 import { importImageAsLayer } from "./import-image.ts";
@@ -307,18 +308,33 @@ export function initExportImportMenu(ctx: AppContext) {
     const enc = session.enc.encrypted;
     // 加密作品：默认（主按钮）= 加密文件；给别的软件的格式、明文另存都写明（规则书 §1 第 5 条，user 11-03）。.ora 工程格式走「导出图片」也是容器，不算明文。
     const imagePlain = enc && _getExpImg().format !== "ora";
-    const choice = await openChoiceSheet<"image" | "local" | "localPlain" | "gallery">(
-      t("tm.hubTitle"),
-      enc ? t("tm.hubEncryptedPlainNote") : "",
+    const home = session.home, generation = ctx.wp2.documentGeneration;
+    const current = () => session.home === home && ctx.wp2.documentGeneration === generation && session.enc.encrypted === enc;
+    const capacity = deployment() === "desktop" ? session.projectCapacity : null;
+    const note = [enc && t("tm.hubEncryptedPlainNote"), capacity?.over && t("file.native.over"),
+      (_isProjectFormat(_getExpImg().format) || flattenViewLeaves(doc.layers).some(n => n.mask)) && t("tm.formatNote")].filter(Boolean).join("\n");
+    const choice = await openChoiceSheet<"image" | "local" | "localPlain" | "gallery" | "downloadBackup">(
+      t("tm.hubTitle"), note,
       [
         ...(enc ? [{ label: t("tm.hubSaveLocalOraEnc"), value: "local" as const, primary: true }] : []),
         { label: imagePlain ? t("tm.hubExportImagePlain", { cfg }) : t("tm.hubExportImage", { cfg }), value: "image" as const, ...(enc ? {} : { primary: true }) },
         enc ? { label: t("tm.hubSaveLocalOraPlain"), value: "localPlain" as const } : { label: t(deployment() === "desktop" ? "desktop.exportCopy" : "tm.hubSaveLocalOra"), value: "local" as const },
         // 云功能关 → 图库不可见，「复制一份到图库」一并收（cloud-capability v1.1 gating）
+        ...(capacity?.close ? [{ label: t("desktop.backup", { ext: enc ? ".ora.zip" : ".ora" }), value: "downloadBackup" as const }] : []),
         ...(hasGallery() ? [{ label: t("tm.hubCopyToGallery"), value: "gallery" as const }] : []),
       ],
     );
-    if (choice === "image") await runConfiguredExport();
+    if (!choice || !current()) return;
+    if (choice === "downloadBackup") {
+      try {
+        const name = exportBaseName() + (enc ? ".ora.zip" : ".ora");
+        const data = enc ? await session.readEncryptedBytes() : await session.encodeCurrentOra();
+        if (!current()) return;
+        if (!data) { setStatus(t("tm.exportNoCipher"), true); return; }
+        triggerDownload(data, name);
+        setStatus(t("desktop.backupRequested"), true);
+      } catch (e) { setStatus(t("tm.localOraSaveFailed", { err: errMsg(e) }), true); }
+    } else if (choice === "image") await runConfiguredExport();
     else if (choice === "local") await saveLocalOraCopy();
     else if (choice === "localPlain") await saveLocalOraCopy(true);
     else if (choice === "gallery") await runSaveAsFlow();

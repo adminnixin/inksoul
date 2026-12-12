@@ -1,0 +1,28 @@
+{
+  "simulatedProvider": true,
+  "paidRequests": 0,
+  "checks": [
+    "Default is off. An empty selection cannot submit.",
+    "Preview is local. Prompt and optional 32px context changes both invalidate consent.",
+    "Cancellation and a late valid answer leave the original intact.",
+    "Exact previews match the request. All protected pixels are neutral including holes and padding.",
+    "Hostile full-frame output stays inside selection. Toggle, one-step undo/redo, IDs and original layers are exact.",
+    "Fresh profile reopens the identical ORA with masks, layer tree and composite.",
+    "Delayed response becomes a candidate after a background change. Manual insertion and undo preserve that edit.",
+    "A switched canvas never receives the edit automatically. A size mismatch blocks it and equal size still requires explicit confirmation.",
+    "Simulated encrypted state warns before sending, disables caching and drops a result arriving after leaving the artwork.",
+    "A real 64-layer document blocks selection editing before any request."
+  ],
+  "request": {
+    "image": "fabb99240f646dd7cec2fe733d772ae3663eb7067d437e493c060343611d1347",
+    "mask": "5ea95c7a250f640c5d4b86e3550597916c2071983d256ec4df8350db066ed961",
+    "protectedSamples": 325592,
+    "openSamples": 722984
+  },
+  "result": {
+    "changed": 281472,
+    "outside": 0,
+    "original": "b596bda43d38f5db3212cc2995ceccd2392c554b9b1b0f3432300197357cae38",
+    "after": "a362bc64b8255436e3fad5896fede2a6b59907efdb42499ac35c498d8e236d16"
+  }
+}

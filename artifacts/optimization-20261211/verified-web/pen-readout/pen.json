@@ -1,0 +1,9 @@
+{
+  "browser": "159.0.4402.55",
+  "source": "simulated CDP pen",
+  "start": "原始压力\n20%\n送入笔刷\n20%\n倾斜 X/Y 12° / -18°\n笔杆旋转 37°\n数位笔 · 采样 1\n原地采样 0",
+  "hold": "原始压力\n80%\n送入笔刷\n44%\n倾斜 X/Y 33° / 20°\n笔杆旋转 123°\n数位笔 · 采样 2\n原地采样 1",
+  "end": "原始压力\n80%\n送入笔刷\n80%\n倾斜 X/Y 33° / 20°\n笔杆旋转 123°\n数位笔 · 采样 25\n原地采样 10",
+  "stationaryPixelsUnchanged": true,
+  "dirtyUnchanged": true
+}

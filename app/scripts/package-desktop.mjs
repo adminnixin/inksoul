@@ -5,6 +5,7 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {zipSync,unzipSync} from '../vendor/fflate/fflate.esm.js';
+import {verify012} from './verify-012.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const pkg=JSON.parse(readFileSync(resolve(root,'package.json'),'utf8'));
 const config=JSON.parse(readFileSync(resolve(root,'src-tauri/tauri.conf.json'),'utf8'));
@@ -33,22 +34,44 @@ const releases={
       'desktop/ginkgo-desktop-levels.png','desktop/desktop-acceptance.json','desktop/webview2-gpu.json','native-files/native-files-acceptance.json'],
     rackGuide:'按 Ctrl+O 打开 validation/desktop/ginkgo-native.ora，点「接着改」。选中「秋色」组里的「铜色」，用该层的 ⋯ 菜单从蒙版载入选区，再点顶栏 fx → 色阶。',
     samples:'desktop/ginkgo-native.ora 包含银杏题字、叶片、罩染和两张蒙版。web/ginkgo-levels.png 可供对照。'},
+  '0.12.0':{folder:'optimization-20261211',guide:'INKSOUL_0_12_VALIDATION.md',browser:'verified-web/levels/workflow.json',
+    desktop:['verified-production/desktop-release.json'],
+    files:[
+      'verified-production/desktop-release.json','verified-production/ginkgo-mask.ora','verified-production/mask-live.png',
+      'verified-production/rack.png','verified-production/rotation.png','verified-release/release.json',
+      'verified-web/brush-library/brush-library.ora','verified-web/brush-library/brush-library.png',
+      'verified-web/levels/workflow.json','verified-web/first-save/first-save.json','verified-web/mask-history/history.json',
+      'verified-web/transform-link/transforms.json','verified-web/canvas-mask/mask.json','verified-web/layer-layout/layout.json',
+      'verified-web/selection-ai/selection-ai.json','verified-web/pen-readout/pen.json',
+      'verified-reproducibility.json','verified-large/cost.json',
+      'verified-large/worker-0.json','verified-large/worker-4.json',
+      'verified-phases/cost.json','verified-phases/worker-0.json',
+      'verified-phases/worker-4.json',
+      'soak-final-lines/sparse/measurements.json',
+      'soak-final-texture/texture/measurements.json',
+      'solo-final/texture/measurements.json',
+    ],
+    rackGuide:'顶栏再点一次当前画笔可打开笔架。用 Ctrl+O 打开 validation/verified-production/ginkgo-mask.ora，点「接着改」，再点「铜色」层的黑白蒙版缩略图。画笔隐藏，橡皮恢复。先另存为练习副本可以保留样本。',
+    samples:'validation/verified-web/brush-library/brush-library.ora 有 20 个独立笔迹层。选择图层旁的眼睛可逐个对照。'},
 };
 const release=releases[pkg.version];
 if(!release)throw new Error('No release evidence profile for '+pkg.version);
 const evidence=resolve(root,'../artifacts',release.folder);
 const out=resolve(evidence,'release',`InkSoul-${pkg.version}-windows-x64`);
 const archive=out+'.zip';
-if([out,archive,archive+'.sha256'].some(path=>existsSync(path)))throw new Error('Release already exists; preserve it and choose a new release version');
+const verifyOnly=process.argv.includes('--verify-only');
+if(!verifyOnly && [out,archive,archive+'.sha256'].some(path=>existsSync(path)))throw new Error('Release already exists; preserve it and choose a new release version');
 const exe=resolve(root,'src-tauri/target/release/inksoul.exe');
 if(!existsSync(exe))throw new Error('Build the release executable first');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const exeHash=sha(readFileSync(exe));
 const readReport=name=>JSON.parse(readFileSync(resolve(evidence,name),'utf8'));
-const desktopReports=['native-files/native-files-acceptance.json','desktop/desktop-acceptance.json'].map(readReport);
+const desktopReports=(release.desktop ?? ['native-files/native-files-acceptance.json','desktop/desktop-acceptance.json']).map(readReport);
 if(desktopReports.some(report=>report.status!=='passed'||report.sha256!==exeHash||report.version!==pkg.version||report.errors.length||report.consoleErrors.length||report.externalRequests.length||!report.checks.length))throw new Error('Native acceptance does not match this executable');
 const browserReport=readReport(release.browser);
 if(browserReport.failure||browserReport.errors.length||!browserReport.checks.length)throw new Error('Browser acceptance is incomplete');
+const summary=pkg.version==='0.12.0' ? verify012({root,evidence,readReport,sha,exeHash,version:pkg.version,
+  web:browserReport,desktop:desktopReports[0]}) : null;
 if(pkg.version==='0.11.0'){
   const levels=readReport('desktop/ginkgo-native-results.json');
   const assets=JSON.parse(readFileSync(resolve(root,'.desktop-dist/desktop-assets.json'),'utf8'));
@@ -58,7 +81,7 @@ if(pkg.version==='0.11.0'){
      browserReport.pngSha256!==sha(readFileSync(resolve(evidence,'web/ginkgo-levels.png')))||
      levels.sourceSha256!==browserReport.sourceSha256||levels.compositeRgbaSha256!==browserReport.compositeRgbaSha256)
     throw new Error('Desktop artwork or Web build does not match the verified levels workflow');
-}else if(browserReport.externalRequests.length)throw new Error('Unexpected browser brush requests');
+}else if(!summary&&browserReport.externalRequests.length)throw new Error('Unexpected browser brush requests');
 if(pkg.version==='0.7.0'){
   const graphite=readReport('desktop/graphite-native-results.json'), render=readReport('trial-renderer-test.json');
   if(browserReport.version!==pkg.version||browserReport.status!=='passed'||graphite.executableSha256!==exeHash||!graphite.nativeReopen||
@@ -104,6 +127,19 @@ if(pkg.version==='0.10.0'){
 }
 const metadata=JSON.parse(execFileSync('cargo',['metadata','--locked','--offline','--filter-platform','x86_64-pc-windows-msvc','--format-version','1','--manifest-path',resolve(root,'src-tauri/Cargo.toml')],{encoding:'utf8',maxBuffer:20*1024*1024,windowsHide:true}));
 const reachable=new Set(metadata.resolve.nodes.map(x=>x.id));
+if(!existsSync(resolve(root,'../docs',release.guide)))throw new Error('Missing validation guide');
+if(summary){
+  const guide = readFileSync(resolve(root,'../docs',release.guide),'utf8');
+  for(const [,url] of guide.matchAll(/\]\(([^)]+)\)/g)) {
+    if(/^(?:https:\/\/|#)/.test(url))continue;
+    const path=url.replace('../artifacts/'+release.folder+'/','');
+    if(path===url || !release.files.includes(path))throw new Error('Unpackaged guide link: '+url);
+  }
+}
+if(verifyOnly){
+  console.log(JSON.stringify(summary ?? {version:pkg.version,exeHash},null,2));
+  process.exit(0);
+}
 mkdirSync(out,{recursive:true});
 copyFileSync(exe,resolve(out,'inksoul.exe'));
 copyFileSync(resolve(root,'LICENSE'),resolve(out,'WeebPaint-LICENSE.txt'));
@@ -117,7 +153,35 @@ for(const p of metadata.packages.filter(p=>reachable.has(p.id)&&p.source)){
   dependencies.push({name:p.name,version:p.version,license:p.license,repository:p.repository,notices:names});
 }
 writeFileSync(resolve(out,'licenses/native-dependencies.json'),JSON.stringify(dependencies,null,2)+'\n');
-writeFileSync(resolve(out,'README.txt'),`墨魂 InkSoul ${pkg.version} — Windows x64 中文便携预览版
+writeFileSync(resolve(out,'README.txt'),summary ? `墨魂 InkSoul ${pkg.version} · Windows x64 便携预览版
+
+解压完整目录，在装有 Microsoft Edge WebView2 运行时的 Windows 上运行 inksoul.exe。
+应用自带绘画界面。离线绘画无需账户、开发工具或预览服务器。本地预览包未签名。
+${release.rackGuide}
+${release.samples}
+
+Ctrl+S 保存当前画稿，Ctrl+Shift+S 另存，Ctrl+Z 撤销，Ctrl+Shift+Z 重做。
+导出副本不替换原稿。原生读写上限为编码后 256 MiB，加密开销也计入。
+保存提示若显示较早版本已写入，请等当前操作结束再保存一次。
+意外退出后重启可查看已有恢复记录。恢复的画作请另存，加密画作需要原密码。
+保留原始 .ora 或加密工程。第三方工具可能忽略墨魂灰度蒙版。PSD 中的文字为栅格图层。
+
+可选的生成式 AI 默认关闭。启用并配置个人密钥后，服务商可能按量收费。
+选区重绘会先预览要发送的画面与蒙版。确认时将明文图像、蒙版及提示词发送给 OpenAI。
+加密原稿也会发送已解密的预览内容。不要提交无权分享的内容。局部结果不会写入最近生成缓存。
+
+Extract the entire folder and run inksoul.exe on Windows x64 with WebView2.
+This unsigned preview supports offline drawing. Choose Keep editing to unlock an opened project.
+Ctrl+O opens a file. Ctrl+S saves, and Ctrl+Shift+S saves a separate project.
+Optional online edits use your own OpenAI account and send the confirmed plaintext preview, mask and prompt.
+Keep the original project, as other editors may ignore private grayscale masks.
+
+绘画底座采用 WeebPaint，版权声明见 WeebPaint-LICENSE.txt。
+https://github.com/fangzhangmnm/weebpaint
+Native dependency notices and the resolved inventory are in licenses/.
+本版检查范围见 ${release.guide}。manifest.json 列出文件校验值。
+inksoul.exe SHA-256   ${exeHash}
+` : `墨魂 InkSoul ${pkg.version} — Windows x64 中文便携预览版
 
 解压整个目录后运行 inksoul.exe；本机需已有 Microsoft Edge WebView2 Runtime。程序自带绘画界面，不用启动服务器。
 新用户默认简体中文。恢复中文：顶部菜单 → Settings（设置）→ Language（语言）→ 中文。你原有的作品名与图层名不做翻译。
@@ -162,6 +226,7 @@ Executable SHA-256: ${exeHash}
 详见 ${release.guide}；manifest.json 列出各文件的 SHA-256。
 `);
 mkdirSync(resolve(out,'validation'));
+if(summary)writeFileSync(resolve(out,'validation','builds.json'),JSON.stringify(summary,null,2)+'\n');
 for(const file of release.files){
   const dest=resolve(out,'validation',file);
   mkdirSync(dirname(dest),{recursive:true});copyFileSync(resolve(evidence,file),dest);

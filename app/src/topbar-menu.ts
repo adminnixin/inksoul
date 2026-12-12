@@ -322,7 +322,7 @@ export function initTopbarMenu(ctx: AppContext) {
     const picked = await openChoiceSheet<string>(t("tm.revertTitle"), t("tm.revertListMsg"),
       entries.slice(0, 8).map((m, i) => ({ label: label(m), value: m.id, primary: i === 0 })));
     if (!picked) return;
-    editMode.applyPendingTransient();
+    if (editMode.applyPendingTransient() === false) return;
     try {
       // undo revert（拍板）：先封当前态一档。失败不阻断——gallery 家 capture 内已 saveNow 落盘、
       //   仍可恢复；只响 warning。
@@ -414,7 +414,7 @@ export function initTopbarMenu(ctx: AppContext) {
 //   （红线：session.saveAs 调用参数/语义一个字不改）；调用点在 initTopbarMenu 之后才可能触发
 //   （菜单点击），module 级 editMode/setStatus 届时已绑定。
 export async function runSaveAsFlow(): Promise<void> {
-  editMode.applyPendingTransient();
+  if (editMode.applyPendingTransient() === false) return;
   // file 家（spec §7）：另存为 = 收编入库 → 建议名用本地文件 stem（不是「无题 副本」）；
   //   且没有「与当前名字相同」可言——文件 stem 不是 store 身份，同名入库合法
   //   （撞已有作品由下面 files.occupied 预检 + mode:"new" 护栏兜）。

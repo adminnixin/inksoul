@@ -1,0 +1,11 @@
+{
+  "model": "gpt-image-2.5-flare",
+  "label": "OpenAI · GPT Image 2.5 Flare",
+  "sizes": { "1024x1024": [1024, 1024], "1536x1024": [1536, 1024], "1024x1536": [1024, 1536] },
+  "maxPrompt": 32000,
+  "maxPng": 12582912,
+  "qualities": ["low", "medium", "high"],
+  "moderation": ["auto", "low"],
+  "output": "png",
+  "selectionEdit": true
+}

@@ -719,7 +719,29 @@ input[type=range] {
 .mask-editor button { border: 1px solid var(--line); border-radius: 8px; padding: 5px 10px; color: var(--ink); background: transparent; }
 .mask-editor button.mask-primary { background: var(--ink); color: var(--bg); }
 .mask-editor button:disabled { opacity: .45; }
-.mask-chip { border: none; background: none; color: var(--ink); cursor: pointer; }
+.mask-chip { border: none; background: none; color: var(--ink); cursor: pointer; padding: 1px; }
+.layer-thumb {
+  flex: none; padding: 1px; width: 28px; height: 28px; border-radius: 5px;
+  border: 1px solid var(--line-strong); background: var(--bg); cursor: pointer;
+}
+.layer-thumb canvas {
+  display: block; width: 100%; height: 100%; border-radius: 3px;
+  background: repeating-conic-gradient(#e3e0dc 0 25%, #f8f7f5 0 50%) 0 / 8px 8px;
+}
+.layer-thumb[aria-pressed=true] { outline: 1.5px solid var(--accent); outline-offset: 1px; }
+.mask-paint-bar {
+  position: fixed; top: max(54px, calc(env(safe-area-inset-top,0px) + 54px)); left: 50%; transform: translateX(-50%);
+  z-index: var(--z-toolbar); display: flex; align-items: center; gap: 10px;
+  max-width: calc(100vw - 16px); width: max-content; padding: 4px 5px 4px 12px;
+  white-space: nowrap; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--accent); border-radius: 20px; box-shadow: var(--shadow);
+  font-size: 12px; pointer-events: none;
+}
+.mask-paint-bar strong { overflow: hidden; text-overflow: ellipsis; color: var(--accent); }
+.mask-paint-bar button {
+  border: none; padding: 5px 10px; font: inherit; border-radius: 20px;
+  color: var(--bg); background: var(--ink); cursor: pointer; pointer-events: auto;
+}
 .sheet-title { font-size: 16px; font-weight: 600; }
 .sheet-close {
   background: transparent; border: none; cursor: pointer;
@@ -1172,12 +1194,19 @@ input[type="range"].color-ramp::-moz-range-thumb {
   margin: 4px 8px;
 }
 
-/* 图层面板 */
-.layers-panel {
+/* Keep the default panel clear of the 40px left rail. A dragged window
+   uses persisted inline coordinates and width, which still take priority. */
+.float-panel.layers-panel {
+  --panel-right: max(16px, env(safe-area-inset-right, 0px));
   top: 60px;
-  right: 16px;
-  left: auto;        /* 覆盖 .float-panel 默认 left:16 */
-  width: 240px;      /* 默认宽；#13 用户可拖右下角手柄调，随 editorState 持久化 */
+  right: var(--panel-right);
+  left: auto;
+  width: clamp(200px, calc(100vw - max(8px, env(safe-area-inset-left, 0px)) - 48px - var(--panel-right)), 296px);
+}
+@media (max-width: 990px) {
+  #maskPaintBar:not(.hidden) ~ .float-panel.layers-panel {
+    top: calc(100px + env(safe-area-inset-top, 0px));
+  }
 }
 /* #13 面板右下角调大小手柄：22px 触控热区，三道斜纹（纯 CSS，不是图标）。 */
 .float-panel-resize {
@@ -1204,6 +1233,7 @@ input[type="range"].color-ramp::-moz-range-thumb {
 /* 图层面板头 PiP shortcut（0830）：head 是 space-between 布局，auto margin 把双钮一起推右侧 */
 #layersPanelRefBtn { margin-left: auto; }
 .layers-list {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -1213,8 +1243,8 @@ input[type="range"].color-ramp::-moz-range-thumb {
 .layer-row {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 8px;   /* v0.5.21 user：紧凑 compact——删不必要行间距 */
+  gap: 4px;
+  padding: 4px 6px;   /* v0.5.21 user：紧凑 compact——删不必要行间距 */
   background: transparent;
   border: 1px solid transparent;
   border-radius: 6px;
@@ -1372,6 +1402,18 @@ input[type="range"].color-ramp::-moz-range-thumb {
 .layer-slider-val { text-align: right; font-variant-numeric: tabular-nums; }
 /* Clipping mask 视觉：剪裁层缩进一点 + 加 chip。基底层无样式。 */
 .layer-row.clipping { padding-left: 18px; }
+/* Saved floating panels can be narrower than the default, including on wide screens. */
+@container (max-width: 262px) {
+  .layer-row { gap: 3px; padding-inline: 3px; }
+  .layer-row.clipping { padding-left: 7px; }
+  .layer-thumb { width: 24px; height: 24px; }
+  .layer-tools-btn { width: 22px; }
+}
+@container (max-width: 215px) {
+  .layer-row { gap: 2px; padding-inline: 2px; }
+  .layer-row.clipping { padding-left: 3px; }
+  .layer-row .layer-clip-chip { width: 10px; }
+}
 .layer-clip-chip {
   display: inline-flex;
   align-items: center;
@@ -1553,7 +1595,7 @@ body[data-doc-newer="1"] #statusLabel { color: #dc2626; font-weight: 600; }
 }
 .brush-rack-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(150px,100%), 1fr));
   align-content: start;        /* tiles 顶对齐，不在 1fr 里居中 */
   gap: 8px;
   padding: 8px 12px 14px;
@@ -1563,47 +1605,49 @@ body[data-doc-newer="1"] #statusLabel { color: #dc2626; font-weight: 600; }
   touch-action: pan-y;
 }
 .brush-rack-tile {
-  display: flex; flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 10px 6px;
-  background: var(--bg-soft);
-  border: 1px solid var(--line); border-radius: 10px;
-  cursor: pointer;
-  font: inherit;
-  color: var(--ink);
-  transition: transform 0.06s ease;
+  position: relative;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-soft) 50%, var(--bg));
+  transition: background 160ms, border-color 160ms;
 }
-.brush-rack-tile:hover { background: color-mix(in srgb, var(--ink) 4%, var(--bg-soft)); }
-.brush-rack-tile:active { transform: scale(0.98); }
-.brush-rack-tile[aria-pressed="true"] {
+.brush-rack-tile:hover { background: var(--bg-soft); }
+.brush-rack-tile.selected {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 8%, var(--bg-soft));
 }
-.brush-rack-tile-preview {
-  width: 56px; height: 56px;
-  border-radius: 50%;
-  background: var(--ink);
-  flex-shrink: 0;
+.brush-rack-pick {
+  display: block; width: 100%; cursor: pointer;
+  padding: 6px 9px 9px;
+  color: var(--ink); background: transparent;
+  border: none; border-radius: inherit; font: inherit;
 }
-.brush-rack-tile-name { font-size: 11px; text-align: center; line-height: 1.2; }
-/* gear icon 浮在 tile 右上角，user 不喜欢长按入设置 */
-.brush-rack-tile { position: relative; }
+.brush-rack-tile-preview {
+  display: block; width: 100%; height: auto; color: var(--ink);
+  border-radius: 7px;
+}
+.brush-rack-tile-preview[data-preview="unavailable"] { opacity: 0; }
+.brush-rack-meta {
+  display: flex; align-items: center; gap: 5px;
+  min-height: 17px; padding-right: 19px; white-space: nowrap;
+}
+.brush-rack-nib { width: 12px; height: 12px; flex: none; border-radius: 50%; }
+.brush-rack-tile-name { overflow: hidden; text-overflow: ellipsis; font-size: 12px; line-height: 1.45; }
+.brush-rack-size { margin-left: auto; color: var(--ink-soft); font-size: 10px; font-variant-numeric: tabular-nums; }
 .brush-rack-tile-edit {
-  position: absolute;
-  top: 2px; right: 2px;
-  width: 22px; height: 22px;
-  /* v124b ⋯ 比 svg gear 视觉更突出，字号大一点 */
-  font-size: 18px;
-  line-height: 1;
-  background: transparent;
-  border: none;
-  color: var(--ink-soft);
-  cursor: pointer;
-  border-radius: 4px;
+  position: absolute; right: 1px; bottom: 2px; width: 27px; height: 30px;
+  background: transparent; border: none; border-radius: 6px;
+  color: var(--ink-soft); cursor: pointer;
   display: flex; align-items: center; justify-content: center;
 }
 .brush-rack-tile-edit:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink); }
+@media (max-width: 380px) {
+  .brush-rack-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding-inline: 8px; }
+  .brush-rack-meta { gap: 3px; }
+  .brush-rack-nib { display: none; }
+  .brush-rack-pick { padding-inline: 6px; }
+}
 
 /* Brush settings 全屏 view（v83，v102 改 CSS grid）
    v99/100/101 用 flex column + min-height: 0 在 iPad 上常有"旁边触摸不滚"问题
@@ -1672,6 +1716,17 @@ body[data-doc-newer="1"] #statusLabel { color: #dc2626; font-weight: 600; }
 }
 .brush-trial-canvas { display: block; width: 100%; height: auto; }
 .brush-trial-canvas[data-mode="free"] { cursor: crosshair; touch-action: none; }
+.trial-sensors {
+  display: grid; gap: 5px; min-height: 80px; align-content: center; font-size: 12px;
+  color: var(--ink-soft); font-variant-numeric: tabular-nums;
+}
+.trial-axis { display: grid; grid-template-columns: 6em 1fr 3.2em; gap: 6px; align-items: center; }
+.trial-axis strong { font-weight: 500; text-align: right; color: var(--ink); }
+.trial-axis i, .trial-axis b { display: block; height: 4px; border-radius: 4px; }
+.trial-axis i { background: var(--line); }
+.trial-axis b { background: var(--ink-soft); }
+.trial-axis:nth-child(2) b { background: var(--accent); }
+.trial-angles { display: flex; flex-wrap: wrap; gap: 4px; justify-content: space-between; }
 .brush-trial-actions, .brush-trial-modes {
   display: flex;
   align-items: center;
@@ -1808,7 +1863,7 @@ body[data-doc-newer="1"] #statusLabel { color: #dc2626; font-weight: 600; }
 .ai-sheet details { padding-block: 9px; border-block: 1px solid var(--line); }
 .ai-sheet summary { cursor: pointer; }
 #aiKeyState { margin-inline-start: 8px; }
-.ai-key-row, .ai-recent, .ai-keep { display: flex; align-items: center; gap: 8px; }
+.ai-key-row, .ai-recent:not([hidden]), .ai-keep:not([hidden]) { display: flex; align-items: center; gap: 8px; }
 .ai-key-row { margin-block: 9px; }
 .ai-key-row input { flex: 1; min-width: 48px; }
 .ai-keep input { accent-color: var(--accent); }
@@ -1819,6 +1874,28 @@ body[data-doc-newer="1"] #statusLabel { color: #dc2626; font-weight: 600; }
 .ai-sheet button:disabled { opacity: .5; cursor: default; }
 .ai-note, #aiStatus { margin: 0; line-height: 1.5; }
 #aiStatus:empty { display: none; }
+.ai-body .ai-modes { display: flex; gap: 4px; padding: 3px; background: var(--bg-soft); border-radius: 9px; }
+.ai-modes button { flex: 1; border: 0; background: transparent; color: var(--ink-soft); }
+.ai-modes button[aria-pressed="true"] { background: var(--bg); color: var(--ink); font-weight: 600; box-shadow: 0 1px 4px #0002; }
+.ai-edit-box:not([hidden]) { display: grid; gap: 7px; }
+.ai-pair:not([hidden]) { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.ai-pair figure { margin: 0; text-align: center; color: var(--ink-soft); font-size: 12px; }
+.ai-pair img, .ai-candidate img {
+  width: 100%; height: min(16dvh,148px); object-fit: contain; border-radius: 6px;
+  background: repeating-conic-gradient(#d9d7d3 0 25%,#f7f6f2 0 50%) 0 / 14px 14px;
+}
+.ai-candidate:not([hidden]) { display: grid; align-items: center; gap: 12px; grid-template-columns: 84px 1fr; border-top: 1px solid var(--line); padding-block-start: 10px; }
+.ai-candidate small { display: block; margin: 3px 0 7px; }
+.ai-candidate img { height: 84px; }
+.ai-consent { align-items: flex-start; line-height: 1.55; }
+.ai-consent input { flex: none; margin-top: 3px; }
+.ai-sheet .resample-foot { flex-wrap: wrap; }
+@media (max-width: 430px) {
+  .ai-options { grid-template-columns: 1fr 1fr; }
+  .ai-options > :first-child { grid-column: 1 / -1; }
+  .ai-body .ai-recent, .ai-body .ai-key-row { flex-wrap: wrap; }
+  .ai-key-row input { flex-basis: 100%; }
+}
 
 /* v110 颜色调整面板 (float)；adjust-panel + foot
    宽度 380px（2026-08-19 user QoL）：滑条列是 1fr，面板加宽 = 全部 adjust 滑条
@@ -2525,6 +2602,13 @@ body[data-mode="gallery"] .board { display: none !important; }
   #opacitySlider { width: 60px; }
 }
 
+@media (max-width: 410px) {
+  .top-bar { max-width: calc(100% - 8px); gap: 1px; padding-inline: 4px; }
+  .top-bar .tool-group, .top-bar .color-group { padding: 0; gap: 1px; }
+  .top-bar .top-bar-sep { display: none; }
+  .top-bar .tool { width: clamp(26px, calc((100vw - 56px) / 10), 32px); }
+  .top-bar:has(#topEncLock:not(.hidden)) .tool { width: clamp(24px, calc((100vw - 56px) / 11), 32px); }
+}
 /* ═══ ADR-0006 VP 编辑手柄层：screen 坐标 fixed，只有手柄捕获指针（空白透传给画布 pan/zoom） ═══ */
 .persp-handles {
   position: fixed; inset: 0;
@@ -2705,4 +2789,5 @@ body[data-edit-locked]:not([data-mode="gallery"]) [data-op]:not([data-op="view"]
 #desktopDocumentStatus { max-width: min(29vw, 310px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; opacity: .72; margin-inline: 6px; }
 #desktopDocumentStatus[data-file-state="readOnly"] { color: #b27836; opacity: 1; }
 #desktopDocumentStatus[data-file-state="unsaved"] { opacity: 1; }
+#desktopDocumentStatus[data-capacity="near"], #desktopDocumentStatus[data-capacity="over"] { opacity: 1; color: var(--accent); font-weight: 600; }
 @media (max-width: 600px) { #desktopDocumentStatus { max-width: 120px; } }

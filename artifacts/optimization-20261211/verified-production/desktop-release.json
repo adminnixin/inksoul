@@ -1,0 +1,70 @@
+{
+  "version": "0.12.0",
+  "sha256": "b2e8ff33337c901bc9fdb8affb0ec3e037f27e04ed07cd4c48a616b5f5b156cc",
+  "build": "a19e95a32bd8",
+  "checks": [
+    "Normal WebView2 loads the exact app and save worker, with no test hook in either resource",
+    "Native Open and Save As retain the reference composition and layered data",
+    "The default layer panel leaves the brush-size control accessible",
+    "An actual brush stroke changes only the target mask and its composite on disk",
+    "Undo and redo followed by Ctrl+S preserve exact layers and leave the original untouched",
+    "Native reopen in a new application process restores all mask bytes, IDs, attributes and merged pixels",
+    "The rotation handle avoids the toolbar and all 409600 saved mask pixels match an independent inverse rotation",
+    "The bundled worker saves a 4096 square drawing with four full masks and exact original layer data",
+    "No application errors, console errors or external requests during the observed workflow"
+  ],
+  "errors": [],
+  "consoleErrors": [],
+  "externalRequests": [],
+  "workers": [
+    "save-156d6397ee2c.js"
+  ],
+  "status": "passed",
+  "resources": [
+    {
+      "path": "dist/save-156d6397ee2c.js",
+      "bytes": 42433,
+      "sha256": "156d6397ee2c820ab6fc4aaea975378b58793d015ead95e8669d2593b72711c1",
+      "actual": "156d6397ee2c820ab6fc4aaea975378b58793d015ead95e8669d2593b72711c1",
+      "probe": false
+    },
+    {
+      "path": "dist/weebpaint-a19e95a32bd8.mjs",
+      "bytes": 2135429,
+      "sha256": "28bc7b48c098fed1f74b8cd77f7d4aba4a31f902842a937ef0ac00a2329c9608",
+      "actual": "28bc7b48c098fed1f74b8cd77f7d4aba4a31f902842a937ef0ac00a2329c9608",
+      "probe": false
+    },
+    {
+      "path": "styles.css",
+      "bytes": 126822,
+      "sha256": "652a5b5d23804eef976930102ca183f66c2d00ddee594c3f1f7e5c69cb9e60d9",
+      "actual": "652a5b5d23804eef976930102ca183f66c2d00ddee594c3f1f7e5c69cb9e60d9",
+      "probe": false
+    }
+  ],
+  "noProbe": true,
+  "mask": {
+    "source": "dd9062168a61aac858d8e0c78a5fc56728ba5a537b5515c278de108ec6f9c40a",
+    "changed": 2399,
+    "tree": "ca61f2598e1dc771eb71d570998fe4a8f7120a1e3a2e9556623584cd073d2fcb",
+    "before": "b596bda43d38f5db3212cc2995ceccd2392c554b9b1b0f3432300197357cae38",
+    "after": "5b45e11bcf8b205238c1f4998106de59eefd7605c564222acefcf9fc09b16f39",
+    "mask": "2f3450516ffaa97bd85536324a73416215dda9240c4a4b0be3041de28303fd21"
+  },
+  "oraSha256": "136d4bb36b7715b7ed52c459f32c492d576cadbec388885e211c323e1ce24053",
+  "nativeReopen": true,
+  "rotation": {
+    "angle": 26.565347476007094,
+    "changed": 80269,
+    "mismatch": 0,
+    "maxError": 0,
+    "first": null
+  },
+  "large": {
+    "side": 4096,
+    "masks": 4,
+    "tree": "79f99969e795a12eb7b224ea5a353eeed99af1536a4bb1f1928ee3bb2007fe9f",
+    "worker": "save-156d6397ee2c.js"
+  }
+}

@@ -1,23 +1,21 @@
-// Actual native Windows dialogs + release WebView2. Disposable files/profile only.
-import {chromium} from 'playwright';
+// Actual native Windows dialogs + QA WebView2. Disposable files/profile only.
+import { nextPort, connectWebView } from './webview-session.mjs';
 import assert from 'node:assert/strict';
 import {spawn,execFileSync} from 'node:child_process';
 import {mkdir,readFile,writeFile,mkdtemp,copyFile,rename,stat,utimes} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {createHash} from 'node:crypto';
-import {createServer} from 'node:net';
 import {INKSOUL_VERSION} from '../../src/config.ts';
 import {ensureZipLoaded} from '../zip-node.mjs';
 import {installDomParserShim} from '../xml-shim.mjs';
 
 const root=resolve(import.meta.dirname,'../..');
-const out=resolve(process.env.QA_OUT||resolve(root,'../artifacts/m1-4/native-files'));
-const executable=resolve(process.env.INKSOUL_EXE||resolve(root,'src-tauri/target/release/inksoul.exe'));
+const out=resolve(process.env.QA_OUT||resolve(root,'../.cache/desktop-qa/native-files'));
+const executable=resolve(process.env.INKSOUL_EXE||resolve(root,'src-tauri/target/debug/inksoul.exe'));
 await mkdir(out,{recursive:true});await mkdir(resolve(root,'../.cache/desktop-qa'),{recursive:true});
 const profile=await mkdtemp(resolve(root,'../.cache/desktop-qa/native-files-'));
 const files=await mkdtemp(resolve(out,'files-'));
 const paths=Object.fromEntries(['first','second','export','readonly','editable','rescued','broken'].map(n=>[n,resolve(files,`${n} 绘画.ora`)]));
-const server=createServer();await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port;await new Promise(r=>server.close(r));
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const report={version:INKSOUL_VERSION,executable,sha256:hash(await readFile(executable)),profile,files,checks:[],dialogs:[],screenshots:[],errors:[],consoleErrors:[],externalRequests:[]};
 const check=(name,detail={})=>{report.checks.push({name,...detail});console.log('PASS',name);};
@@ -30,14 +28,13 @@ const native=(action,path,capture)=>{
 };
 const shot=async name=>{await page.screenshot({path:resolve(out,name)});report.screenshots.push(name);};
 async function launch(){
+  const port = await nextPort();
   proc=spawn(executable,[],{cwd:dirname(executable),windowsHide:true,env:{...process.env,WEBVIEW2_USER_DATA_FOLDER:profile,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`},stdio:['ignore','pipe','pipe']});
   proc.stderr.on('data',d=>process.stderr.write(d));
-  for(let n=0;n<100;n++){
-    if(proc.exitCode!==null)throw new Error(`Desktop exited: ${proc.exitCode}`);
-    try{if((await fetch(`http://127.0.0.1:${port}/json/version`)).ok)break;}catch{}
-    await new Promise(r=>setTimeout(r,200));if(n===99)throw new Error('CDP startup timeout');
-  }
-  browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);page=browser.contexts()[0].pages()[0];page.setDefaultTimeout(15000);
+  browser = await connectWebView(proc, port);
+  const context = browser.contexts()[0];
+  page = context.pages()[0] || await context.waitForEvent('page');
+  page.setDefaultTimeout(15000);
   page.on('pageerror',e=>report.errors.push(e.message));page.on('console',m=>{if(m.type()==='error')report.consoleErrors.push(m.text());});
   page.context().on('request',r=>{const u=new URL(r.url());if(/^https?:$/.test(u.protocol)&&!['tauri.localhost','ipc.localhost'].includes(u.hostname))report.externalRequests.push(u.href);});
   await page.waitForFunction(v=>window.__wpProbe&&document.getElementById('versionLabel')?.textContent.includes(v),INKSOUL_VERSION);

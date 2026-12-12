@@ -7,7 +7,7 @@ import { copper, decode, downloadFile, hash, merged, openMaskProject, preview, s
 const root = resolve(import.meta.dirname, '../../..');
 const out = resolve(process.env.QA_OUT || resolve(root, '.cache/m4-10-replay'));
 await mkdir(out, { recursive: true });
-const source = resolve(root, 'artifacts/m4-2/ginkgo-masked.ora');
+const source = resolve(import.meta.dirname, '../fixtures/inksoul/ginkgo-masked.ora');
 const saved = resolve(out, 'ginkgo-selection-reused.ora');
 const original = await readFile(source), before = await decode(original), gray = copper(before).mask;
 assert.equal(hash(original), '92a8d20bd0642af141db1be07bc62f127bd19f85c09104b97910918f456d91ce');

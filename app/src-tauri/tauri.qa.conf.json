@@ -1,0 +1,6 @@
+{
+  "build": {
+    "beforeBuildCommand": "npm run desktop:prepare:qa",
+    "frontendDist": "../.desktop-qa"
+  }
+}

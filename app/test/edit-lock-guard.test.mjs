@@ -39,7 +39,16 @@ describe("守卫 · 解锁只在人的手势里", () => {
       if (p === "src/edit-lock.ts") continue;
       readFileSync(p, "utf8").split("\n").forEach((l, i) => { if (/^\s*(\/\/|\*|\/\*)/.test(l) || /^import /.test(l)) return; if (/\bkeepLocalFileUnlocked\s*\(/.test(l.replace(/\/\/.*$/, ""))) hits.push(`${p}:${i + 1}`); });
     }
-    eq(hits.length, 3, "keepLocalFileUnlocked call sites: " + hits.join(", "));
+    // First save and Save As share one binding path. Only the encrypted
+    // replacement may carry over an existing unlocked state.
+    eq(hits.length, 2, "keepLocalFileUnlocked call sites: " + hits.join(", "));
+    const session = readFileSync("src/session-state.ts", "utf8");
+    for (const [name, guard] of [["_saveLocal", /if \(overwrite\)[\s\S]*?else \{/], ["_encryptFileHome", /if \(wasUnlocked\)/]]) {
+      const fn = session.split("async function " + name + "(")[1].split("\n}")[0];
+      const before = fn.split("keepLocalFileUnlocked(")[0];
+      assert(fn.includes("keepLocalFileUnlocked(") && guard.test(before), name);
+      assert(before.includes("await writeHandleBlob(") && before.includes("_homeAuth.setHome("), name);
+    }
     assert(hits.every((h) => h.startsWith("src/session-state.ts:")), hits.join(", "));
   });
 });

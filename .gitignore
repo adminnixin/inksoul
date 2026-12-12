@@ -18,6 +18,7 @@
 app/dist/
 app/.qa/
 app/.desktop-dist/
+app/.desktop-qa/
 /app/ai-docs/20260821-opus-round-transcripts.zip
 app/src-tauri/target/
 app/src-tauri/gen/

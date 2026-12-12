@@ -280,7 +280,7 @@ function _openArtistPicker() {
 //   退出：清 state.filterBrush；关 rack；setTool 回前一个
 let _filterBrushPreviousTool: string | null = null;
 function _enterFilterBrushMode(Filter: FilterLike, variantId?: string) {
-  editMode.applyPendingTransient();
+  if (editMode.applyPendingTransient() === false) return;
   _filterBrushPreviousTool = editMode.current() === "filterBrush" ? "brush" : editMode.current();
   // 取持久化的 variantId（user 上次选过的；新 doc 默认第一个）；显式传入（顶栏子工具）优先
   const variants = Filter.brushVariants || [{ id: "default", title: Filter.title, params: Filter.defaults() }];

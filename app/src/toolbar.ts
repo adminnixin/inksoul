@@ -258,6 +258,10 @@ export function updateLassoToolbar() {
   ];
   for (const [el, on] of VIS) el?.classList.toggle("hidden", !on);
   if (floating) {
+    const link = byId("lassoLinkMasksBtn");
+    const linked = input.lasso.getMaskLink();
+    link.classList.toggle("hidden", linked === null);
+    link.setAttribute("aria-pressed", String(linked === true));
     const mode = input.lasso.getMode();
     for (const b of lassoTransformModeBtns) {
       b.setAttribute("aria-pressed", b.dataset.lassoMode === mode ? "true" : "false");
@@ -932,6 +936,11 @@ export function initToolbar(ctx: AppContext) {
     board.invalidateAll();
   });
   // v0.7.37 复位（user：「reset scale + rot + align to center」）：一个 undo 整点，同 flip/rotate 节奏
+  byId("lassoLinkMasksBtn").addEventListener("click", () => {
+    input.lasso.toggleMaskLink();
+    updateLassoToolbar();
+    board.invalidateAll();
+  });
   byId("lassoResetTransformBtn").addEventListener("click", () => {
     input.lasso.resetFloatTransform();
     board.invalidateAll();

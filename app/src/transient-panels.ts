@@ -31,15 +31,18 @@ export const _bringPanelTop = raiseFloatingWindow;
 export function _commitTransform() {
   input.commitLassoIfFloating();
   updateLassoToolbar();
+  if (input.lasso.hasFloating()) return false;
   _restoreTransientPanels();
+  return true;
 }
 export function _cancelTransform() {
   if (input.lasso.hasFloating()) {
-    input.lasso.cancel();   // v0.4.7：reject = identity 写回 operator（非 undo；stamp 保留），可再撤销
+    if (!input.lasso.cancel()) return false;   // v0.4.7：reject = identity 写回 operator（非 undo；stamp 保留），可再撤销
     board.invalidateAll();
     updateLassoToolbar();
   }
   _restoreTransientPanels();
+  return true;
 }
 
 // ---- 浮层 ↔ transient 对账（v0.4.7 S6）----

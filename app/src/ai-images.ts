@@ -2,12 +2,17 @@ import { invoke } from "@tauri-apps/api/core";
 import { APP_NS } from "./config.ts";
 import { decodeImageFile, imageSourceToBytes } from "./shell/image-io.ts";
 
-export type ImageSize = "1024x1024" | "1536x1024" | "1024x1536";
+import capabilities from "../ai-capabilities.json" with { type: "json" };
+export { capabilities };
+export type ImageSize = keyof typeof capabilities.sizes;
+export const imageSizes = Object.keys(capabilities.sizes) as ImageSize[];
+export interface EditPng { image: string; mask: string }
 export interface GenerateOptions {
   prompt: string;
   size: ImageSize;
   quality: "low" | "medium" | "high";
   moderation: "auto" | "low";
+  edit?: EditPng;
 }
 export interface AIProvider {
   generate(options: GenerateOptions, signal: AbortSignal): Promise<Blob>;
@@ -62,14 +67,14 @@ export const imageCache = {
   async clear(): Promise<void> { await lastWrite; await caches.delete(CACHE); },
 };
 
-export async function decodeAIImage(blob: Blob) {
+export async function decodeAIImage(blob: Blob, expected?: ImageSize) {
   // Check stored results too, before dispatching to a native image decoder.
-  if (blob.size < 33 || blob.size > 12 * 1024 * 1024) throw new Error("invalid-image");
+  if (blob.size < 33 || blob.size > capabilities.maxPng) throw new Error("invalid-image");
   const header = new DataView(await blob.slice(0, 24).arrayBuffer());
   const w = header.getUint32(16), h = header.getUint32(20);
   if (header.getUint32(0) !== 0x89504e47 || header.getUint32(4) !== 0x0d0a1a0a ||
       header.getUint32(8) !== 13 || header.getUint32(12) !== 0x49484452 ||
-      !((w === 1024 && (h === 1024 || h === 1536)) || (w === 1536 && h === 1024))) {
+      !imageSizes.some(s => (!expected || s === expected) && capabilities.sizes[s][0] === w && capabilities.sizes[s][1] === h)) {
     throw new Error("invalid-image");
   }
   const bitmap = await decodeImageFile(blob).catch(() => { throw new Error("invalid-image"); });

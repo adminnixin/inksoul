@@ -6,7 +6,7 @@ import { decodePngToBytes } from '../../src/backend/png-codec.ts';
 import { copper, decode, downloadFile, hash, merged, openMaskProject, selectionCoverage, snapshotOra, usePsd } from './mask-project.mjs';
 
 const root = resolve(import.meta.dirname, '../../..');
-const source = resolve(root, 'artifacts/m4-12/ginkgo-caption.ora');
+const source = resolve(import.meta.dirname, '../fixtures/inksoul/ginkgo-caption.ora');
 const out = resolve(process.env.QA_OUT || resolve(root, '.cache/m4-13-replay'));
 await mkdir(out, { recursive: true });
 const sourceBytes = await readFile(source), sourceHash = hash(sourceBytes);

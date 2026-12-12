@@ -37,6 +37,24 @@ const BLEND_BODY: Record<BlendMode, string> = {
   "exclusion": `return Cb + Cs - 2.0*Cb*Cs;`,
 };
 
+export const WARP_MASK = `float maskTap(sampler2D tex, ivec2 p) {
+  if (any(lessThan(p, ivec2(0))) || any(greaterThanEqual(p, ivec2(u_docSize)))) return 1.0;
+  return texelFetch(tex, p, 0).r;
+}
+// Match mappedGray8, including white outside the canvas and R8 rounding.
+float warpMask(sampler2D tex, mat3 inverseMap, int mode, vec2 docXY) {
+  vec3 q = inverseMap * vec3(floor(docXY), 1.0);
+  if (abs(q.z) < 1e-9) return 1.0;
+  vec2 p = q.xy / q.z;
+  if (any(lessThanEqual(p, vec2(-1.0))) || any(greaterThanEqual(p, u_docSize))) return 1.0;
+  if (mode == 0) return maskTap(tex, ivec2(floor(p + 0.5)));
+  ivec2 ij = ivec2(floor(p));
+  vec2 w = fract(p);
+  float a = mix(maskTap(tex, ij), maskTap(tex, ij + ivec2(1,0)), w.x);
+  float b = mix(maskTap(tex, ij + ivec2(0,1)), maskTap(tex, ij + ivec2(1,1)), w.x);
+  return floor(mix(a,b,w.y) * 255.0 + 0.5) / 255.0;
+}`;
+
 // 全屏 quad 顶点（attr location 0 = [0,1]² 位置即 uv；Gl2Port draw 动词内部提供该 buffer）。
 // location 2 = 这个实例的方框（视口里 [0,1] 的 x, y, w, h；1-4d 第 6 条：draw 给了 rects = 每个方框一个实例）；没给 rects = 接口设成 (0, 0, 1, 1)，
 //   这时 p = 0 + a_pos × 1 = a_pos，和以前逐位相同。
@@ -79,7 +97,10 @@ export function compositeFragSource(mode: BlendMode, src: SourceKind = "tiled", 
            vec2 suv = (docPos - u_ovSelOrigin) / u_ovSelSize;
            ovA *= (any(lessThan(suv, vec2(0.0))) || any(greaterThan(suv, vec2(1.0)))) ? 0.0 : texture(u_ovSel, suv).r;   // R8 gray8 直传（v0.4.6）
          }
-         if (u_overlayErase == 1) {
+         if (u_ovMaskGray >= 0.0) {
+           srcA = base.a; Cs = base.rgb;
+           coverage = floor(mix(coverage * 255.0, u_ovMaskGray, ovA) + 0.5) / 255.0;
+         } else if (u_overlayErase == 1) {
            srcA = base.a * (1.0 - ovA); Cs = base.rgb;             // erase 不受锁α影响（v242 CPU 像素笔：erase 分支优先）
          } else if (u_ovLockAlpha == 1) {
            // 锁α = 真 source-atop（v0.9.12，对齐 CPU 像素笔 brush.ts _pixelBlendSpan "atop"）：
@@ -121,10 +142,12 @@ uniform float u_opacity;
 uniform int u_hasClip;
 uniform sampler2D u_mask;
 uniform int u_hasMask;
+${src === "group" ? "uniform mat3 u_maskInverse; uniform int u_maskSampling;" : ""}
 uniform int u_clipMode;         // 0=clip 采基底 tile-index；1=采 u_clipTex（doc 尺寸 2D，live 描边中的 merged 基底）
 uniform sampler2D u_clipTex;
 uniform float u_overlayOpacity;
 uniform int u_overlayErase;
+uniform float u_ovMaskGray;
 uniform vec2 u_ovOrigin;
 uniform vec2 u_ovSize;
 uniform int u_ovLockAlpha;      // 1=锁α（overlay 裁到 base 现有 alpha，对齐 2D _clipOverlayMasks dst-in 层）
@@ -138,6 +161,7 @@ out vec4 o;
 float bfn(float Cb, float Cs){ ${BLEND_BODY[mode]} }
 vec3 blendRGB(vec3 b, vec3 s){ return vec3(bfn(b.r,s.r), bfn(b.g,s.g), bfn(b.b,s.b)); }
 ${ovBlendFns}
+${src === "group" ? WARP_MASK : ""}
 
 vec4 sampleTiled(highp sampler2D index, vec2 docPos){
   ivec2 tc = ivec2(floor(docPos / 256.0));
@@ -149,9 +173,10 @@ vec4 sampleTiled(highp sampler2D index, vec2 docPos){
 
 void main(){
   vec2 docPos = v_uv * u_docSize;
+  float coverage = u_hasMask == 1 ? texture(u_mask, v_uv).r : 1.0;
+  ${src === "group" ? "if (u_hasMask == 2) coverage = warpMask(u_mask, u_maskInverse, u_maskSampling, docPos);" : ""}
   ${srcSnippet}
-  float as = srcA * u_opacity;
-  if (u_hasMask == 1) as *= texture(u_mask, v_uv).r;
+  float as = srcA * u_opacity * coverage;
   // clip 蒙版：常规采基底 tile-index；基底正被 live 描边时采 merged(base⊕stroke) 整幅纹理
   //   （u_clipMode=1，v0.4.11——修「clip 层不实时跟随基底 live 笔迹」）。
   if (u_hasClip == 1) as *= (u_clipMode == 1) ? texture(u_clipTex, v_uv).a : sampleTiled(u_clipIndex, docPos).a;

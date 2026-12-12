@@ -39,6 +39,7 @@ export type SurrogateInput = SurrogatePlaneInput | SurrogateShadowInput;
 // v0.6.38 全 typed array（零 canvas premult 往返）：u8Plane = straight 源字节（原尺寸，或 rotsprite
 // 的 EPX 放大平面——此时 srcW/srcH 已是放大尺寸、mode=0）；mode 3 用 splinePlane（RGBA16F）。
 export interface FloatInput {
+  wholeLayer?: boolean;
   maskShift?: {x: number; y: number} | null;
   maskMap?: FloatDesc["maskMap"];
   layerId: number;
@@ -50,6 +51,8 @@ export interface FloatInput {
 }
 
 export interface StampOverlayInput {
+  maskGray?: number; // mask coverage target 0..255, absent paints layer RGBA
+  maskPixels?: Uint8ClampedArray; // pixel brush's sparse CPU coverage
   stamps: Stamp[]; shape: StrokeShape;
   bx: number; by: number; bw: number; bh: number;
   layerId: number; opacity: number; erase: boolean; blendMode: string;
@@ -87,12 +90,12 @@ export interface HostOverlayInput {
   cells?: DirtyCells;
 }
 export type OverlayInput = StampOverlayInput | FillOverlayInput | RegionOverlayInput | HostOverlayInput;
-type OverlayEntry = { tex: Gl2TexSource; layerId: number; opacity: number; erase: boolean; blendMode: string; ox: number; oy: number; ow: number; oh: number; lockAlpha: boolean; selMask: { tex: Gl2Texture; ox: number; oy: number; ow: number; oh: number } | null; replace: boolean };   // region（2026-09-18）：W 当 overlay，replace 合成
+type OverlayEntry = { maskGray?: number; tex: Gl2TexSource; layerId: number; opacity: number; erase: boolean; blendMode: string; ox: number; oy: number; ow: number; oh: number; lockAlpha: boolean; selMask: { tex: Gl2Texture; ox: number; oy: number; ow: number; oh: number } | null; replace: boolean };   // region（2026-09-18）：W 当 overlay，replace 合成
 
 // overlay 空判据（kind-aware——fill 没有 stamps，旧 stamps.length 守卫会把 fill 静默早退成 false）。
 export function overlayEmpty(ov: OverlayInput): boolean {
   if (ov.bw <= 0 || ov.bh <= 0) return true;
-  return "kind" in ov ? false : ov.stamps.length === 0;
+  return "kind" in ov ? false : !ov.maskPixels && ov.stamps.length === 0;
 }
 
 // 每叶 GPU 驻留记录（7a 引入）。两 facade 共读共写：renderFrame sync 建，bakeStamps 命中即免重传。
@@ -112,6 +115,7 @@ export class GlRoom {
   // pseudo 装置（overlay/float/选区 mask/fill 色）——live 预览与一次性合成（吸管 WYSIWYG）共用。
   // overlay 装置（2026-09-19 多 overlay：组液化 = N 叶各一张 W；原单槽 _overlay 升成按叶的表，语义不变：一叶最多一个 overlay）
   private _overlays = new Map<number, OverlayEntry>();
+  private _overlayOwnedTextures: Gl2Texture[] = [];
   private _overlayOwnedFBOs: PooledFBO[] = [];   // stamp 分支借的 straight 转换 FBO（帧末 / commit 后归还）
   private _selTex: Gl2Texture | null = null;
   private _selTexSrc: Uint8Array | null = null;
@@ -121,6 +125,8 @@ export class GlRoom {
   // 浮层源纹理缓存；contentKey = 平面 typed array 身份（identity 即内容，源变才重传）。
   private _floatTex = new Map<number, { tex: Gl2Texture; contentKey: unknown }>();
   private _floats = new Map<number, FloatDesc>();
+  // A non-display composite (export, recovery) must never pick up a live float.
+  private _includeFloats = false;
 
   // v0.4.11：live 描边中给 clip-above 用的 merged(base⊕stroke) 整幅纹理（帧内缓存，帧末归还）。
   private _liveMergedClips = new Map<number, PooledFBO>();   // 按 clip 基底叶（多 overlay 时各自一张 merged）
@@ -229,7 +235,7 @@ export class GlRoom {
     this._selTex = null; this._selTexSrc = null;
     this._fillTex = null; this._fillTexColor = -1;
     this._floatTex.clear(); this._floats.clear();
-    this._overlays.clear(); this._overlayOwnedFBOs = [];
+    this._overlays.clear(); this._overlayOwnedFBOs = []; this._overlayOwnedTextures = [];
     this._liveMergedClips.clear();   // GL 句柄已随 context 死
   }
 
@@ -312,12 +318,14 @@ export class GlRoom {
 
   // ---- plan 翻译（读 pseudo 装置旗） ----
   toPlanNodes(nodes: DocNode[], updated: Set<number>, overlayLeafIds: ReadonlySet<number>, leafById: Map<number, DocLeaf>, includeFloats = true): PlanNode[] {
+    this._includeFloats = includeFloats;
     return nodes.map((n): PlanNode => {
       if (!n.isGroup) {
         leafById.set(n.id, n);
         return {
           kind: "leaf", id: n.id, opacity: n.opacity, mode: safeMode(n.mode), clip: !!n.clippingMask,
           visible: !!n.visible, hasContent: n.pixels.tileCount > 0,
+          wholeLayer: includeFloats && this._floats.get(n.id)?.wholeLayer,
           float: includeFloats && this._floats.has(n.id), overlay: overlayLeafIds.has(n.id) && this._overlays.has(n.id),
         };
       }
@@ -366,6 +374,16 @@ export class GlRoom {
         if (!rec) continue;   // sync 降级（超 quota）→ 跳层（自愈后回来）
         const { clipIdx, clipTex, missing } = clipOf(step.clipBaseId, step.clipKey);
         if (missing) continue;
+        const warp = this.wholeLayerWarp(step.id, docW, docH);
+        if (warp) {
+          // Use the source layer's blend, opacity and clip base exactly once. A
+          // group-texture pass accepts straight RGBA, just like the baked leaf.
+          try {
+            this.comp.pass(arena, "group", null, warp, step.mode as BlendMode, step.opacity, clipIdx, acc, docW, docH, null, clipTex,
+              this._maskTextures.get(step.id)?.tex, this._floats.get(step.id));
+          } finally { this.glctx.returnFBO(warp); }
+          continue;
+        }
         const ov = step.overlay ? this.overlayDescFor(step.id) : null;
         this.comp.pass(arena, ov ? "overlay" : "tiled", rec.index, null, step.mode as BlendMode, step.opacity, clipIdx, acc, docW, docH, ov, clipTex, this._maskTextures.get(step.id)?.tex);
       } else if (step.t === "seg") {
@@ -399,6 +417,17 @@ export class GlRoom {
     }
   }
 
+  private wholeLayerWarp(id: number, w: number, h: number, forClip = false): PooledFBO | null {
+    if (!this._includeFloats) return null;
+    const f = this._floats.get(id);
+    if (!f?.wholeLayer) return null;
+    const sub = this.comp.newAcc(w, h);
+    // Keep RGB and alpha unmasked until the final blend. Quantizing alpha
+    // *after* masking here would introduce a second rounding step.
+    this.comp.floatPass(f, sub, w, h, null, forClip ? this._maskTextures.get(id)?.tex : undefined);
+    return this.comp.finishAcc(sub);
+  }
+
   // 段的临时合成（不入池）：fresh acc（prefix 段带 bg）→ steps → FBO。
   //   transient / segLookup 透传：段内的剪贴步骤可能以**组体段**为蒙版（#79），要能查到已建好的那段（规划保证组体段先建）。
   composeSegTransient(b: SegBuild, docW: number, docH: number, bg: Parameters<GLCompositor["newAcc"]>[2],
@@ -416,8 +445,12 @@ export class GlRoom {
     if (clipBaseId === null) return null;
     const ovDesc = this.overlayDescFor(clipBaseId);
     const mask = this._maskTextures.get(clipBaseId)?.tex;
-    if (!ovDesc && !mask) return null;
     let cached = this._liveMergedClips.get(clipBaseId);
+    if (!cached) {
+      const warped = this.wholeLayerWarp(clipBaseId, docW, docH, true);
+      if (warped) { this._liveMergedClips.set(clipBaseId, warped); return warped; }
+    }
+    if (!cached && !ovDesc && !mask) return null;
     if (!cached) {
       const rec = this.leaves.get(clipBaseId);
       if (!rec) return null;
@@ -450,13 +483,15 @@ export class GlRoom {
     return ov ? this._descOf(ov) : null;
   }
   private _descOf(ov: OverlayEntry): OverlayDesc {
-    return { tex: ov.tex, opacity: ov.opacity, erase: ov.erase, blendMode: safeMode(ov.blendMode), ox: ov.ox, oy: ov.oy, ow: ov.ow, oh: ov.oh, lockAlpha: ov.lockAlpha, selMask: ov.selMask, replace: ov.replace };
+    return { tex: ov.tex, maskGray: ov.maskGray, opacity: ov.opacity, erase: ov.erase, blendMode: safeMode(ov.blendMode), ox: ov.ox, oy: ov.oy, ow: ov.ow, oh: ov.oh, lockAlpha: ov.lockAlpha, selMask: ov.selMask, replace: ov.replace };
   }
 
   clearOverlay(): void { this._overlays.clear(); }
   // overlay 自有 FBO（stamp 分支借的 straight 转换结果）归还。commit/一次性合成用完即还；
   // renderFrame 帧末还（_overlay 引用下帧重灌）。
   releaseOverlayFBO(): void {
+    for (const tex of this._overlayOwnedTextures) this.glctx.deleteTexture(tex);
+    this._overlayOwnedTextures.length = 0;
     for (const f of this._overlayOwnedFBOs) this.glctx.returnFBO(f);
     this._overlayOwnedFBOs = [];
   }
@@ -496,6 +531,15 @@ export class GlRoom {
       return;
     }
     // 整屏 doc FBO + scissor（池每帧同尺寸命中零 malloc)；着色靠 scissor 限回 stamp bbox。
+    if (ov.maskPixels && ov.maskGray != null) {
+      const tex = this.glctx.createTexture();
+      this._overlayOwnedTextures.push(tex);
+      this.glctx.uploadTexture(tex, "rgba8", ov.bw, ov.bh, ov.maskPixels);
+      this._overlays.set(ov.layerId, { tex, maskGray:ov.maskGray, layerId:ov.layerId, opacity:1, erase:false,
+        blendMode:"source-over", ox:ov.bx, oy:ov.by, ow:ov.bw, oh:ov.bh, lockAlpha:false,
+        selMask:ov.selMask ? this._uploadSelMask(ov.selMask) : null, replace:false });
+      return;
+    }
     const fboP = this.rasterizer.rasterize(ov.stamps, ov.shape, 0, 0, docW, docH, { x: ov.bx, y: ov.by, w: ov.bw, h: ov.bh });
     this._addPremulOverlay(fboP, true, ov, docW, docH);
   }
@@ -510,7 +554,7 @@ export class GlRoom {
     if (owned) this.glctx.returnFBO(fboP as PooledFBO);
     this._overlayOwnedFBOs.push(fboS);
     const selMask = ov.selMask ? this._uploadSelMask(ov.selMask) : null;
-    this._overlays.set(ov.layerId, { tex: fboS, layerId: ov.layerId, opacity: ov.opacity, erase: ov.erase, blendMode: ov.blendMode, ox: 0, oy: 0, ow: docW, oh: docH, lockAlpha: ov.lockAlpha, selMask, replace: false });
+    this._overlays.set(ov.layerId, { tex: fboS, maskGray: "maskGray" in ov ? ov.maskGray : undefined, layerId: ov.layerId, opacity: ov.opacity, erase: ov.erase, blendMode: ov.blendMode, ox: 0, oy: 0, ow: docW, oh: docH, lockAlpha: ov.lockAlpha, selMask, replace: false });
   }
 
   // 选区 mask 上传（stamp/fill 两分支共用）：单张复用纹理，buffer 身份即内容（Selection 不可变）。
@@ -553,7 +597,7 @@ export class GlRoom {
         entry.contentKey = contentKey;
       }
       const maskMap = f.maskMap ?? (f.maskShift ? [1, 0, -f.maskShift.x, 0, 1, -f.maskShift.y] as const : null);
-      this._floats.set(f.layerId, { tex: entry.tex, srcW: f.srcW, srcH: f.srcH, hinv: f.hinv, mode: f.mode, maskMap });
+      this._floats.set(f.layerId, { tex: entry.tex, srcW: f.srcW, srcH: f.srcH, hinv: f.hinv, mode: f.mode, maskMap, wholeLayer: f.wholeLayer });
     }
     for (const [id, e] of this._floatTex) if (!seen.has(id)) { this.glctx.deleteTexture(e.tex); this._floatTex.delete(id); }
   }

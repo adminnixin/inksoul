@@ -12,7 +12,7 @@ const out = resolve(process.env.QA_OUT || resolve(root, '.cache/m4-11-replay'));
 await mkdir(out, { recursive: true });
 await mkdir(resolve(root, '.cache'), { recursive: true });
 const temp = await mkdtemp(resolve(root, '.cache/pdf-check-'));
-const source = resolve(root, 'artifacts/m4-10/ginkgo-selection-reused.ora');
+const source = resolve(import.meta.dirname, '../fixtures/inksoul/ginkgo-selection-reused.ora');
 const original = await readFile(source);
 const sourceHash = hash(original);
 assert.equal(sourceHash, 'f94e96b72edc5e31f2a5a4f0c3f08038cd957c1246c6654b14f95e9754822cf7');

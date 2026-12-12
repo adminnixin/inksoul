@@ -1,0 +1,38 @@
+{
+  "id": "default-brush-watercolor",
+  "name": "湿边水彩",
+  "tool": "brush",
+  "folder": "我的常用",
+  "shape": {
+    "kind": "round",
+    "aspect": 1,
+    "rotation": 0,
+    "hardness": 0.34
+  },
+  "size": {
+    "base": 34,
+    "max": 200
+  },
+  "sizeCoeff": 0.32,
+  "opaCoeff": 0.58,
+  "flowCoeff": 0,
+  "pressureGamma": 1,
+  "pressureLPF": 28,
+  "defaultOpa": 1,
+  "compositeMode": "watercolor",
+  "blendMode": "source-over",
+  "spacing": 0.055,
+  "pixelMode": false,
+  "taper": {
+    "in": 0,
+    "out": 0
+  },
+  "smooth": {
+    "streamline": 0.12,
+    "stabilization": 0
+  },
+  "version": 1,
+  "minor": 2,
+  "patch": 0,
+  "taperFloor": 0.4
+}

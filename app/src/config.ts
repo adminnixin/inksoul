@@ -4,7 +4,7 @@ export const RELOAD_PUSH_WAIT_MS = 5000;
 // InkSoul product identity. This is separate from the upstream ORA writer/version contract.
 export const APP_ID = "inksoul";
 export const APP_NAME = "InkSoul 墨魂";
-export const INKSOUL_VERSION = "0.11.0";
+export const INKSOUL_VERSION = "0.12.0";
 export const FEATURES = Object.freeze({ cloud: false, serviceWorker: false });
 // No InkSoul public site/support service has been configured for this local build.
 export const SITE_URL = "";

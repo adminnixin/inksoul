@@ -35,7 +35,7 @@ import { OP_VIEW } from "./edit-lock-table.ts";   // 2026-09-02 C8：拦什么�
 import { inputSmooth } from "./stroke-input-smooth.ts";
 import { t } from "./i18n/index.ts";
 import { SMOOTH } from "./smooth-config.ts";
-import { effectivePressure, MouseSpeedPressure, movingPointerPressure } from "./common/effective-pressure.ts";
+import { effectivePressure, MouseSpeedPressure, strokeSamplePressure } from "./common/effective-pressure.ts";
 import { penNibRotation } from "./common/pen-tilt.ts";
 import { shapePressure } from "./common/pressure-level.ts";   // 2026-09-05 压感四档（无/弱/中/强）：输入层出口统一整形
 import type { GestureViewport, TapRef } from "./common/pointer-gesture.ts";
@@ -47,6 +47,7 @@ import type { PaintingWorkpiece } from "./backend/workpiece/painting-workpiece.t
 import type { LayerTiles } from "./backend/workpiece/layer-tiles.ts";
 import type { ResolvedBrush } from "./resolved-brush.ts";
 import { StrokeSession } from "./backend/stroke-session.ts";
+import { MaskStroke } from "./backend/mask-stroke.ts";
 import type { StrokeSessionDeps } from "./backend/stroke-session.ts";
 import { Selection } from "./backend/selection.ts";
 import { selPenSettingsFrom, stampsToBinaryGray8 } from "./sel-pen.ts";
@@ -425,7 +426,23 @@ export class InputController {
   history: History | null;
   wp2: PaintingWorkpiece | null;
   layerTiles: LayerTiles | null;
-  _activeStroke: StrokeSession | null = null;
+  _activeStroke: StrokeSession | MaskStroke | null = null;
+  private _maskTarget: { layer: ViewLeaf; generation: number } | null = null;
+  maskTarget(): ViewLeaf | null {
+    const target = this._maskTarget;
+    if (!target) return null;
+    const { layer, generation } = target;
+    if (this.doc.activeLayer !== layer || !layer.mask || generation !== this.wp2?.documentGeneration) {
+      this._maskTarget = null;
+      return null;
+    }
+    return layer;
+  }
+  setMaskTarget(layer: ViewLeaf | null) {
+    if (this._activeStroke) return;
+    this._maskTarget = layer?.mask && this.wp2 && layer === this.doc.activeLayer
+      ? { layer, generation: this.wp2.documentGeneration } : null;
+  }
   // StrokeSession 的注入面（原 _endStroke/_abortStroke 摸过的外部接触面 + C6 shadow 显示注入）。
   //   闭包读 this.*（wp2/layerTiles 构造时可能还没接线，begin 时才解引用）。
   _strokeDeps: StrokeSessionDeps = {
@@ -822,12 +839,14 @@ export class InputController {
         // ai-docs/20260527-ipad-coalesced-events.md。只接受 timeStamp 严格递增的 event。
         if (ev.timeStamp <= rec.lastEventTs!) continue;
         rec.lastEventTs = ev.timeStamp;
-        // raw 几乎没动 → 跳整个 event
+        // 原地加压只更新输入状态，不重复盖印。
         const drx = ev.clientX - rec.lastRawX!;
         const dry = ev.clientY - rec.lastRawY!;
         rec.lastRawX = ev.clientX;
         rec.lastRawY = ev.clientY;
-        if (drx * drx + dry * dry < SMOOTH.rawStaticSq) continue;
+        const stationary = drx * drx + dry * dry < SMOOTH.rawStaticSq;
+        const sample = strokeSamplePressure(rec, ev, e.pressure, SMOOTH.pressureAlpha, stationary);
+        if (stationary || sample === null) continue;
         // v148/v243: buffered 笔触（brush/erase 非 pixel）位置平滑由引擎做（EMA + 贴笔尖 catch-up）
         //   → input 直传 raw。pixel/liquify/filterBrush 走即时 inputSmooth（死区 + EMA）。
         let psx, psy;
@@ -841,7 +860,7 @@ export class InputController {
         // 活动 engine 统一接口：liquify/filterBrush/像素 忽略多余的 pressure/时间戳参数
         //   ev.timeStamp 给主笔刷时间常数平滑用（dt 取真实事件间隔，含 coalesced）
         //   e.pressure 当 fallback：coalesced 样本没带 pressure（0/缺失）时退回派发事件的值，不整笔冻住（2026-09-02）。
-        const pressure = shapePressure(movingPointerPressure(rec, ev, e.pressure, SMOOTH.pressureAlpha));
+        const pressure = shapePressure(sample);
         this._activeStroke?.extend(dx, dy, pressure, ev.timeStamp, rec.nibBrush ? penNibRotation(ev, rec.nibBrush, this.board.viewport.rot) : undefined);
       }
       // 把活动 engine 累的 dirty bbox 送进 board
@@ -1028,7 +1047,13 @@ export class InputController {
     //   就地写）；形状笔 pixelMode=shadow（参数重算——每帧 restore+重画改在替身叶上，真层只在
     //   收口一刻被令牌写，cancel 丢替身零回滚）。
     const preview = !settings.pixelMode ? "overlay" : (rec.role === "shapeBrush" ? "shadow" : "livesync");
-    this._activeStroke = new StrokeSession(this._strokeDeps, eng, [layer], spec, preview);
+    const paintingMask = this.maskTarget() === layer;
+    if (paintingMask && (spec.engineKey !== "brush" || !this.wp2)) return;
+    this._activeStroke = paintingMask ? new MaskStroke({
+      wp:this.wp2!, layer, engine:this.brush, pixel:!!settings.pixelMode, gray:mode === "erase" ? 255 : 0,
+      selection:this.doc.selection, rasterize:cs => this.board.rasterizeMaskStroke(cs),
+      invalidate:() => this.board.invalidateAll(), onFailure:() => this.status(t("mask.strokeFailed")),
+    }) : new StrokeSession(this._strokeDeps, eng, [layer], spec, preview);
 
     const { x: dx, y: dy } = this.board.screenToDoc(rec.smX!, rec.smY!);
     const pressure = effectivePressureFor(rec, e);
@@ -1041,8 +1066,15 @@ export class InputController {
     // v249：时间常数指数追踪 + 死区。{tau, deadzone}。
     const smooth = buffered ? _resolveSmooth(settings, scale) : {};
     if (spec.engineKey === "brush" && e.pointerType === "pen" && (settings.followTilt || settings.followTwist)) rec.nibBrush = settings;
-    eng.beginStroke(this._activeStroke.targets[0], settings, dx, dy, pressure, mode, smooth, e.timeStamp,
-      rec.nibBrush ? penNibRotation(e, rec.nibBrush, this.board.viewport.rot) : undefined);
+    try {
+      // A pixel eraser writes positive coverage on an empty scratch layer.
+      eng.beginStroke(this._activeStroke.targets[0], settings, dx, dy, pressure,
+        paintingMask && settings.pixelMode ? "brush" : mode, smooth, e.timeStamp,
+        rec.nibBrush ? penNibRotation(e, rec.nibBrush, this.board.viewport.rot) : undefined);
+    } catch (error) {
+      this._abortStroke();
+      throw error;
+    }
     const bbox = eng.flushDirty();
     if (bbox) this.board.markDocDirty(bbox[0], bbox[1], bbox[2], bbox[3]);
     this.board.requestRender();
@@ -1299,7 +1331,10 @@ export class InputController {
   _commitLasso() {
     // T4b：accept 的令牌编排（烤层像素写时扣押 + FloatLayerComponent.drop，一个整点）
     // 全在 FloatingTransform；旧「commit 返回手拼 entry → 这里再 push」链死。
-    if (!this.lasso.commit()) return;
+    if (!this.lasso.commit()) {
+      if (this.lasso.hasFloating()) this.status(t("la.commitFailed"));
+      return;
+    }
     this.board.invalidateAll();
   }
   // ---- v0.7.25 选区笔（lasso 子工具 "pen"）状态 + 出入口；v0.7.26 配置全归笔架（无自有 knob）----

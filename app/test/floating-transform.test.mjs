@@ -167,6 +167,26 @@ describe("FloatingTransform · setMode 记账制（v0.6.34 替代投影）+ adap
     assert(Math.abs(m[0][0].x - Math.round(m[0][0].x)) > 0.01, "非刚体态平移保小数");
   });
 
+  it("遮挡时旋转手柄换边，命中随之移动，按下后拖动不跳边", () => {
+    const ft = mkFloat();
+    ft.canPlaceHandle = p => p.y >= 0;
+    const rotation = () => ft.visibleHandles(1).find(h => h.kind === "rotate");
+    cNear(rotation().pos, 5, 38, "底边手柄");
+    const hit = ft.hitTest(5, 38, 1);
+    eq(hit.kind, "rotate");
+    ft.beginDrag(hit, 5, 38);
+    ft.canPlaceHandle = () => true;
+    ft.extendDrag(3, 39);
+    eq(rotation().edge, "bottom");
+    ft.endDrag();
+    eq(rotation().edge, "top");
+    const dual = mkFloat("distort");
+    dual.canPlaceHandle = p => p.y >= 0;
+    const handles = dual.visibleHandles(1);
+    eq(handles.find(h => h.kind === "rotate").edge, "right");
+    eq(handles.find(h => h.kind === "basisRotate").edge, "bottom");
+  });
+
   it("rotate handle：全模式露（v0.6.21 distort 也要——双手柄语义）", () => {
     const has = (ft) => ft.visibleHandles(1).some((h) => h.kind === "rotate");
     assert(has(mkFloat("free")), "free 有 rotate handle");

@@ -26,7 +26,8 @@ export interface PlanLeaf {
   opacity: number; mode: string;          // 预归一（12 blend 之一或 "source-over"）
   clip: boolean; visible: boolean;
   hasContent: boolean;                    // 有像素（clip 基底判定；空层不能当基底）
-  float: boolean;                         // 自由变换浮层锚点（floatPass 在其 z 上方）
+  float: boolean;                         // dynamic warp
+  wholeLayer?: boolean;                   // replace the leaf on its existing pass
   overlay: boolean;                       // live 描边 overlay 锚点（烤进本叶 pass）
 }
 export interface PlanGroup {
@@ -146,7 +147,7 @@ export function buildPlan(nodes: PlanNode[], updated: Set<number>, bg: BgKind): 
           const dynamic = updated.has(n.id) || n.overlay || n.float || baseDyn;
           out.push({ u: "leaf", node: n, clipBaseId, clipKey, dynamic });
         }
-        if (n.float) {
+        if (n.float && !n.wholeLayer) {
           const cb = n.clip && base && base.kind === "leaf" && base.float ? base.id : null;
           out.push({ u: "float", node: n, clipBaseFloatId: cb });
         }

@@ -2,7 +2,7 @@
 // 上游：github.com/photopea/UPNG.js @ 88f504b6577b726975f593caa38ba85d327c7c1f（2026-07-29 vendored）
 // 原件原样保存在 ./UPNG.upstream.js；本文件 = 原件 + 三处适配（家族 vendor 约定，别在别处改）：
 //   ① 头部注入 pako shim —— UPNG 解码自带 inflate，仅编码用 pako.deflate(zlib)：
-//      用已 vendor 的 fflate zlibSync 顶上（零新依赖；UZIP 大文件分支永不触发，window.UZIP 短路）。
+//      用已 vendor 的 fflate zlibSync 顶上（零新依赖；UZIP 大文件分支永不触发，globalThis.UZIP 短路，允许在独立 Worker 编码大图）。
 //   ② setDeflateLevel(0-9)：压缩级旋钮（user「专业绘图软件自定义压缩比」的入口；默认 6）。
 //   ③ 尾部 export。其余逐字节 = 上游。
 import { zlibSync } from "../fflate/fflate.esm.js";
@@ -931,7 +931,7 @@ if(G>r)r=G;i++}while(i<y){A[i<<1]=0;A[(i<<1)+1]=0;i++}return r}return v}();
 		var opts;  if(levelZero) opts={level:0};
 		
 		
-		var CMPR = (data.length>10e6 && window.UZIP!=null) ? window.UZIP : pako;
+		var CMPR = (data.length>10e6 && globalThis.UZIP!=null) ? globalThis.UZIP : pako;
 		
 		var time = Date.now();
 		for(var i=0; i<ftry.length; i++) {

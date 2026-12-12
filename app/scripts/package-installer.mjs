@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, symlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { unzipSync } from '../vendor/fflate/fflate.esm.js';
@@ -64,6 +65,20 @@ execFileSync(process.execPath, [
 assert.equal(sha(readFileSync(binary)), manifest.executableSha256);
 const installer = join(release, 'bundle/nsis', `InkSoul_${config.version}_x64-setup.exe`);
 const installerSha = sha(readFileSync(installer));
+// Check what NSIS actually contains, not only the files staged for its
+// compiler. Use the vendored decoder's virtual filesystem. Never run setup.
+const sevenZip = createRequire(import.meta.url)('../vendor/7z-wasm/7zz.umd.js');
+const decoder = await sevenZip({
+  wasmBinary: readFileSync(join(app, 'vendor/7z-wasm/7zz.wasm')), print: () => {},
+});
+decoder.FS.writeFile('setup.exe', readFileSync(installer));
+const result = decoder.callMain(['x', '-y', '-oextracted', 'setup.exe']);
+assert(!result, 'Could not inspect the installer payload');
+assert.equal(sha(decoder.FS.readFile('extracted/inksoul.exe')), manifest.executableSha256, 'Installed executable would differ');
+for (const item of notices) {
+  assert.equal(sha(decoder.FS.readFile('extracted/' + item.path)), item.sha256, item.path);
+}
+console.log('Verified NSIS payload including the portable executable and ' + notices.length + ' license files');
 mkdirSync(dirname(outputDir), { recursive: true });
 const pending = mkdtempSync(join(dirname(outputDir), '.inksoul-installer-'));
 const copy = join(pending, setupName);

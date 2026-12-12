@@ -3,6 +3,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { lang, t, type Key } from "./i18n/index.ts";
 import type { LocalFileHandle } from "./local-file-session.ts";
+import { PROJECT_LIMIT } from "./project-size.ts";
 
 export interface DesktopFileInfo {
   id: string; name: string; path: string; exists: boolean;
@@ -66,7 +67,8 @@ export function createDesktopFileHandle(initial: DesktopFileInfo, call: FileInvo
       return {
         async write(value) {
           if (closed) throw new Error(t("file.native.closed"));
-          if (!value.size || value.size > 256 * 1024 * 1024) throw new Error(t("file.native.size"));
+          if (value.size > PROJECT_LIMIT) throw new Error(t("file.native.over"));
+          if (!value.size) throw new Error(t("file.native.size"));
           blob = value;
         },
         async close() {

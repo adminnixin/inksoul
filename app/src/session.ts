@@ -21,7 +21,6 @@
 import { t } from "./i18n/index.ts";
 import { renderNodesToBytes } from "./backend/doc-render.ts";
 import type { DocNode } from "./backend/gl/gl-doc-bridge.ts";
-import { areaResampleBytes } from "./backend/algorithms/resample-bytes.ts";
 import { encodePngFromBytes } from "./backend/png-codec.ts";
 import { encodeA4Pdf } from "./backend/pdf.ts";
 import { defringeAlphaZero } from "./backend/algorithms/defringe.ts";
@@ -58,18 +57,6 @@ export function setCurrentSessionName(name: string) {
 //  吃掉一个加密文件的（见 feedback-phantom-current-path）。留着 = 一把上了膛的枪，删掉最省心。
 //  现役破坏性操作全部用「真正载入的路径」（item.name / _activeSessionName，后者只在 es.open() 成功后升级）。）
 
-/** 合成字节 → 缩略图 blob（最长边 = maxSide）。PNG 保 alpha（容器 CSS 背景可独立调色）。
- *  S9：不再自己合成——merged 由调用方给（GL doc-render 渲出，与 display/存档同源同刻）。
- *  C3：全字节管线——areaResampleBytes（面积平均，α 加权）+ UPNG，零 canvas。 */
-export async function thumbBlobFromBytes(merged: { data: Uint8ClampedArray; w: number; h: number }, maxSide = 256) {
-  const scale = Math.min(1, maxSide / Math.max(merged.w, merged.h));
-  const tw = Math.max(1, Math.round(merged.w * scale));
-  const th = Math.max(1, Math.round(merged.h * scale));
-  const px = scale < 1 ? areaResampleBytes(merged.data, merged.w, merged.h, tw, th) : merged.data;
-  // PNG 保 alpha；体积通常 5-25KB（立绘透明区压缩好），可接受
-  const png = await encodePngFromBytes(px, tw, th);
-  return new Blob([png as unknown as BlobPart], { type: "image/png" });
-}
 
 // 本地 session 列举（listSessions / isTrashKey / _detectEncrypted）已删（v415）：它读的 `sessions`
 //   object store **早已没有写入者**（putSession 在 store cutover 后成死码），于是恒返空数组——

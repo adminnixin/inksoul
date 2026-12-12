@@ -75,10 +75,10 @@ function hasChunk(png: Uint8Array, name: string): boolean {
 // ---- 编码 ----
 
 /** straight RGBA 字节 → PNG（无损，逐字节保真）。opts.dpi → 写 pHYs（导出打印文件用；ora 不传）。 */
-export async function encodePngFromBytes(data: Uint8ClampedArray, w: number, h: number, opts: { dpi?: number } = {}): Promise<Uint8Array> {
+export async function encodePngFromBytes(data: Uint8ClampedArray, w: number, h: number, opts: { dpi?: number; forceTrueColor?: boolean } = {}): Promise<Uint8Array> {
   // UPNG 需要独立 ArrayBuffer（防 subarray 偏移）
   const buf = new Uint8Array(data).buffer;
-  let png = new Uint8Array(UPNG.encode([buf], w, h, 0));
+  let png = new Uint8Array(UPNG.encode([buf], w, h, 0, undefined, undefined, !!opts.forceTrueColor));
   if (opts.dpi) png = insertPhys(png, opts.dpi);
   return png;
 }

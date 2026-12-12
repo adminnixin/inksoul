@@ -14,6 +14,7 @@
 
 import type { BlendMode } from "../common/blend-modes.ts";
 import { blendChannel } from "../common/blend-modes.ts";
+import { mappedGray8 } from "../common/mask-pixel-map.ts";
 import { mixPremultIntoExact, type MixSpace } from "./algorithms/color-mix.ts";
 import { stampFalloff } from "./gl/stamp-falloff.ts";
 import { graphiteDeposit, PAPER_SIZE } from "./gl/graphite-paper.ts";
@@ -105,6 +106,7 @@ function makeComposite(mode: BlendMode, src: "tiled" | "group" | "overlay", ovMo
     const hasClip = u1(c, "u_hasClip");
     const clipMode = u1(c, "u_clipMode");
     const ovOpacity = u1(c, "u_overlayOpacity", 1);
+    const ovMaskGray = u1(c, "u_ovMaskGray", -1);
     const ovErase = u1(c, "u_overlayErase");
     const [ovOx, ovOy] = uv2(c, "u_ovOrigin");
     const [ovSw, ovSh] = uv2(c, "u_ovSize");
@@ -121,12 +123,18 @@ function makeComposite(mode: BlendMode, src: "tiled" | "group" | "overlay", ovMo
     const dstTex = c.tex("u_dst");
     const clipTex = c.tex("u_clipTex");
     const layerMask = c.tex("u_mask");
+    const transformMask = u1(c, "u_hasMask") === 2 ? umat3(c, "u_maskInverse") : null;
+    const nearestMask = u1(c, "u_maskSampling") === 0;
+    const tapGray = (x: number, y: number) => { layerMask!.fetch(x, y, t); return Math.round(t[0] * 255); };
     const ovSel = c.tex("u_ovSel");
     const t = new Float32Array(4), base = new Float32Array(4), ov4 = new Float32Array(4), dst = new Float32Array(4);
     c.forEachPixel((px, py, out) => {
       const vx = (px + 0.5) / c.vw, vy = (py + 0.5) / c.vh;
       const docX = vx * docW, docY = vy * docH;
       let srcA = 0; const Cs = [0, 0, 0];
+      let coverage = 1;
+      if (layerMask && transformMask) coverage = mappedGray8(transformMask, Math.floor(docX), Math.floor(docY), docW, docH, tapGray, nearestMask) / 255;
+      else if (layerMask) { sampleNearest(layerMask, vx, vy, t); coverage = t[0]; }
       if (src === "group") {
         if (groupSrc) sampleNearest(groupSrc, vx, vy, t); else t.fill(0);
         srcA = t[3]; Cs[0] = t[0]; Cs[1] = t[1]; Cs[2] = t[2];
@@ -145,7 +153,10 @@ function makeComposite(mode: BlendMode, src: "tiled" | "group" | "overlay", ovMo
           if (su < 0 || su > 1 || sv < 0 || sv > 1 || !ovSel) ovA *= 0;
           else { sampleNearest(ovSel, su, sv, t); ovA *= t[0]; }
         }
-        if (ovErase === 1) {
+        if (ovMaskGray >= 0) {
+          srcA = base[3]; Cs[0] = base[0]; Cs[1] = base[1]; Cs[2] = base[2];
+          coverage = Math.round(coverage * 255 * (1 - ovA) + ovMaskGray * ovA) / 255;
+        } else if (ovErase === 1) {
           // erase 不受锁α影响（v242 CPU 像素笔：erase 分支优先）
           srcA = base[3] * (1 - ovA); Cs[0] = base[0]; Cs[1] = base[1]; Cs[2] = base[2];
         } else if (ovLockAlpha === 1) {
@@ -170,8 +181,7 @@ function makeComposite(mode: BlendMode, src: "tiled" | "group" | "overlay", ovMo
         sampleTiled(srcIndex, arr, docX, docY, t);
         srcA = t[3]; Cs[0] = t[0]; Cs[1] = t[1]; Cs[2] = t[2];
       }
-      let as = srcA * opacity;
-      if (layerMask) { sampleNearest(layerMask, vx, vy, t); as *= t[0]; }
+      let as = srcA * opacity * coverage;
       if (hasClip === 1) {
         if (clipMode === 1) { if (clipTex) { sampleNearest(clipTex, vx, vy, t); as *= t[3]; } else as = 0; }
         else { sampleTiled(clipIndex, arr, docX, docY, t); as *= t[3]; }
@@ -416,22 +426,22 @@ const warp: CpuDraw = (c) => {
   const baseMode = u1(c, "u_baseMode");
   const dstT = c.tex("u_dst"), srcT = c.tex("u_src"), baseT = c.tex("u_baseTex");
   const mask = c.tex("u_mask"), baseMask = c.tex("u_baseMask");
-  const [xx, xy, offsetX, yx, yy, offsetY] = umat3(c, "u_maskInverse");
+  const maskMap = umat3(c, "u_maskInverse"), baseMaskMap = umat3(c, "u_baseMaskInverse");
+  const tap = new Float32Array(4);
+  const readMask = (x: number, y: number) => { mask!.fetch(x, y, tap); return Math.round(255 * tap[0]); };
+  const readBase = (x: number, y: number) => { baseMask!.fetch(x, y, tap); return Math.round(255 * tap[0]); };
   const s = new Float32Array(4), dst = new Float32Array(4), bs = new Float32Array(4);
   c.forEachPixel((px, py, out) => {
     const vx = (px + 0.5) / c.vw, vy = (py + 0.5) / c.vh;
     if (dstT) sampleNearest(dstT, vx, vy, dst); else dst.fill(0);
     const docX = vx * docW, docY = vy * docH;
     if (srcT) warpSample(srcT, srcW, srcH, hinv, mode, docX, docY, s); else s.fill(0);
-    if (mask) {
-      const col = Math.floor(docX), row = Math.floor(docY);
-      const mx = (xx * col + xy * row + offsetX + 0.5) / docW, my = (yx * col + yy * row + offsetY + 0.5) / docH;
-      if (mx >= 0 && my >= 0 && mx < 1 && my < 1) { sampleNearest(mask, mx, my, bs); s[3] *= bs[0]; }
-    }
+    const col = Math.floor(docX), row = Math.floor(docY);
+    if (mask) s[3] *= mappedGray8(maskMap, col, row, docW, docH, readMask, mode === 0) / 255;
     if (clip === 1 && s[3] > 0 && baseT) {
       warpSample(baseT, baseW, baseH, baseHinv, baseMode, docX, docY, bs);
       s[3] *= bs[3];
-      if (baseMask) { sampleNearest(baseMask, vx, vy, bs); s[3] *= bs[0]; }
+      if (baseMask) s[3] *= mappedGray8(baseMaskMap, col, row, docW, docH, readBase, baseMode === 0) / 255;
     }
     const ao = s[3] + dst[3] * (1 - s[3]);
     for (let k = 0; k < 3; k++) {

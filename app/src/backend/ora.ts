@@ -120,7 +120,9 @@ const isExtraEntryPath = (p: string): boolean =>
   p.startsWith(WEEBPAINT_DIR) && !p.endsWith("/") && !isMaskPath(p) && !KNOWN_WEEBPAINT_ENTRIES.includes(p) && !p.startsWith(REFERENCES_DIR + "/");
 
 // encode opts：wroteWith 必填（C7：版本戳是壳知识，backend 不 import version.ts）+ 可选 WeebPaint 私有扩展。
-interface EncodeOpts {
+export interface EncodeOpts {
+  /** First 256px thumbnail, before any ZIP size adaptation. Shared by the gallery preview. */
+  preview?: (png: Uint8Array) => void;
   wroteWith: string;   // stack.xml weebpaint:wrote-with 版本戳（壳传 WEEBPAINT_VERSION；backend 装配传注入的 appVersion）
   /** 报一句的口（有层没有可用的 id：不写 weebpaint:id、读回来自动编号；2026-11-12）。不给 = 不报。 */
   warn?: (msg: string) => void;
@@ -175,7 +177,7 @@ function bytesToString(bytes: Uint8Array): string {
  *  C3：全字节管线——缩小走 areaResampleBytes（面积平均 = 抗锯齿正解，α 加权；旧 canvas
  *  step-halving 是它的近似，细线稿狗牙教训同样成立）。
  */
-async function renderThumbnailAdaptive(merged: { data: Uint8ClampedArray; w: number; h: number }, maxBytes = 71680) {
+async function renderThumbnailAdaptive(merged: { data: Uint8ClampedArray; w: number; h: number }, preview?: EncodeOpts["preview"], maxBytes = 71680) {
   const sizes = [256, 192, 128];
   let lastPng: Uint8Array | null = null;
   for (let i = 0; i < sizes.length; i++) {
@@ -184,6 +186,7 @@ async function renderThumbnailAdaptive(merged: { data: Uint8ClampedArray; w: num
     const th = Math.max(1, Math.round(merged.h * scale));
     const px = scale < 1 ? areaResampleBytes(merged.data, merged.w, merged.h, tw, th) : merged.data;
     const png = await encodePngFromBytes(px, tw, th);
+    if (i === 0) preview?.(png);
     lastPng = png;
     if (png.byteLength <= maxBytes) return png;
   }
@@ -215,7 +218,7 @@ export async function encodeDocToOra(doc: EncodeDoc, opts: EncodeOpts) {
     ?? { data: new Uint8ClampedArray(doc.width * doc.height * 4), w: doc.width, h: doc.height };
   const mergedPng = await encodePngFromBytes(merged.data, merged.w, merged.h);
   // thumb：自适应尺寸 256→192→128，目标 ≤ 80KB（让云端 48KB suffix 大概率命中）
-  const thumbPng = await renderThumbnailAdaptive(merged);
+  const thumbPng = await renderThumbnailAdaptive(merged, opts.mergedBytes ? opts.preview : undefined);
 
   // entry 顺序很重要：
   //   1. spec 强制 mimetype 第一

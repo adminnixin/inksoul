@@ -29,6 +29,18 @@ describe("edit-mode · transient 收口 = commit（连贴自动收口的地基�
     eq(s1.log.join(","), "apply", "旧 transform 被 commit 而非丢弃");
     eq(s2.log.join(","), "", "新 transform 还悬着");
   });
+  it("a failed transform blocks saving, switching tools or taking over the interaction until retry or cancel", () => {
+    const em = new EditMode({ initialTool: "lasso" });
+    let ready = false;
+    em.enterTransient("transform", { apply: () => ready });
+    eq(em.applyPendingTransient(), false);
+    em.setTool("brush"); eq(em.current(), "transform");
+    em.enterTransient("crop"); eq(em.current(), "transform");
+    ready = true;
+    em.applyPendingTransient(); eq(em.current(), "lasso");
+    em.enterTransient("transform", { apply: () => false });
+    em.abortTransient(); eq(em.current(), "lasso");
+  });
   it("abortTransient → 跑 abort（Esc 语义对照组）", () => {
     const em = new EditMode({ initialTool: "lasso" });
     const s = spies();

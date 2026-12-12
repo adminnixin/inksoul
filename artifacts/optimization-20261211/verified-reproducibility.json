@@ -1,0 +1,32 @@
+[
+  {
+    "path": "dist/weebpaint-a19e95a32bd8.mjs",
+    "main": "28bc7b48c098fed1f74b8cd77f7d4aba4a31f902842a937ef0ac00a2329c9608",
+    "isolated": "28bc7b48c098fed1f74b8cd77f7d4aba4a31f902842a937ef0ac00a2329c9608"
+  },
+  {
+    "path": "dist/save-156d6397ee2c.js",
+    "main": "156d6397ee2c820ab6fc4aaea975378b58793d015ead95e8669d2593b72711c1",
+    "isolated": "156d6397ee2c820ab6fc4aaea975378b58793d015ead95e8669d2593b72711c1"
+  },
+  {
+    "path": ".qa/test-app.mjs",
+    "main": "f038f6c77b3b61b0feb9b31615a87d6776d900919102d8ea0d2c299fe257a421",
+    "isolated": "f038f6c77b3b61b0feb9b31615a87d6776d900919102d8ea0d2c299fe257a421"
+  },
+  {
+    "path": "styles.css",
+    "main": "652a5b5d23804eef976930102ca183f66c2d00ddee594c3f1f7e5c69cb9e60d9",
+    "isolated": "652a5b5d23804eef976930102ca183f66c2d00ddee594c3f1f7e5c69cb9e60d9"
+  },
+  {
+    "path": "index.html",
+    "main": "16cc94f1e395b58cefdcc4c7a6fb54e641a94d80d774452604d3dc3e73b456fd",
+    "isolated": "16cc94f1e395b58cefdcc4c7a6fb54e641a94d80d774452604d3dc3e73b456fd"
+  },
+  {
+    "path": "src/vue-templates.compiled.ts",
+    "main": "27c23b0be4fb84ed155cac25866c34d53b320dae7e06c0612b0abc98014bfd82",
+    "isolated": "27c23b0be4fb84ed155cac25866c34d53b320dae7e06c0612b0abc98014bfd82"
+  }
+]

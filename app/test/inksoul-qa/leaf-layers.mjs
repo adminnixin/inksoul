@@ -16,7 +16,7 @@ import { blade } from './ginkgo-paths.mjs';
 installDomParserShim();
 const root = resolve(import.meta.dirname, '../../..');
 const out = resolve(process.env.QA_OUT || resolve(root, '.cache/m4-1-replay'));
-const source = resolve(root, 'artifacts/m3-8/ginkgo.ora');
+const source = resolve(import.meta.dirname, '../fixtures/inksoul/ginkgo.ora');
 const title = 'ginkgo-autumn';
 const file = ext => resolve(out, title + '.' + ext);
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');

@@ -40,6 +40,7 @@ import { iconHtml } from "@internal/workbench-elements";
 import { initExplodeSheet, openExplodeSheet } from "./explode-layers.ts";
 import { openTextLayer } from "./text-layer.ts";
 import { loadLayerMaskSelection, openLayerMaskEditor } from "./layer-mask-editor.ts";
+import { setTool } from "./toolbar.ts";
 let maskContext: AppContext;
 
 // 「组 N」序号扫描的正则按当前语言的 name.groupN 模板生成（名字是数据，换语言从头起序无害）。
@@ -55,7 +56,7 @@ type LayerNode = ViewNode;
 // 传过 Vue 边界的 leaf-by-value 快照（每次 bump 拷新对象，见文件头硬规则）。
 interface LayerLeafSnap {
   id: number; name: string; visible: boolean; opacity: number; mode: string;
-  clippingMask: boolean; lockAlpha: boolean; isGroup: boolean; hasMask: boolean;
+  clippingMask: boolean; lockAlpha: boolean; isGroup: boolean; hasMask: boolean; editingMask: boolean;
 }
 interface MoveTarget { id: number; name: string; }
 // 一行的数据（rows computed 的元素）。
@@ -150,6 +151,45 @@ function applyLayersPanelFromEditorState() {
 }
 
 // 兼容垫片：app.js 仍调它（导出名保留）—— 现在只 bumpDoc() → docVersion 信号驱动 Vue 重算。
+// Fixed sample count even for a large sparse image. Never retain a mask for
+// the sake of its thumbnail while the layer panel is closed.
+const thumbs = new WeakMap<HTMLCanvasElement, { source: WeakRef<object>; version: number }>();
+function drawLayerThumb(canvas: HTMLCanvasElement | null, leaf: ViewLeaf, mask: boolean) {
+  if (!canvas || !canvas.isConnected || !canvas.getClientRects().length) return;
+  const source = mask ? leaf.mask : leaf.pixels;
+  if (!source) return;
+  const version = mask ? 0 : leaf.pixels.contentVersion;
+  const last = thumbs.get(canvas);
+  if (last?.source.deref() === source && last.version === version) return;
+  const c = canvas.getContext("2d");
+  if (!c) return;
+  const scale = canvas.width / Math.max(leaf.docW,leaf.docH);
+  const w = Math.max(1,Math.round(leaf.docW*scale)), h = Math.max(1,Math.round(leaf.docH*scale));
+  const image = c.createImageData(w,h), pixels = image.data;
+  const plane = leaf.mask, tiles = leaf.pixels;
+  for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i+=4) {
+    const px = Math.floor((x+0.5)*leaf.docW/w), py = Math.floor((y+0.5)*leaf.docH/h);
+    if (mask && plane) {
+      pixels[i] = pixels[i+1] = pixels[i+2] = plane[py*leaf.docW+px];
+      pixels[i+3] = 255;
+    } else pixels.set(tiles.sampleAt(px,py),i);
+  }
+  c.clearRect(0,0,canvas.width,canvas.height);
+  c.putImageData(image,Math.floor((canvas.width-w)/2),Math.floor((canvas.height-h)/2));
+  thumbs.set(canvas,{source:new WeakRef(source),version});
+}
+
+function syncMaskTarget() {
+  const target = maskContext.input.maskTarget();
+  const banner = document.getElementById("maskPaintBar");
+  if (!banner) return;
+  banner.classList.toggle("hidden", !target);
+  if (target) {
+    banner.querySelector("strong")!.textContent = t("mask.painting", {name:target.name});
+    banner.querySelector("span")!.textContent = t(editMode.current() === "eraser" ? "mask.reveal" : "mask.hide");
+  }
+}
+
 export function renderLayersPanel() {
   bumpDoc();
 }
@@ -403,12 +443,38 @@ const LayerRow = defineComponent({
     // live = doc 里的活对象（mutation 必须走它；可能为 null —— 层已被删）。
     const snap = () => props.layer;
     const live = () => doc.findLayer(props.layer.id);
+    const artThumb = ref<HTMLCanvasElement | null>(null);
+    const maskThumb = ref<HTMLCanvasElement | null>(null);
+    watch([artThumb, maskThumb, () => props.layer], () => {
+      const node = live();
+      if (!node || node.isGroup) return;
+      drawLayerThumb(artThumb.value,node,false);
+      drawLayerThumb(maskThumb.value,node,true);
+    }, { flush:"post" });
+
+    function editMask() {
+      if (maskContext.input.isStrokeActive() || !_settlePendingTransient()) return;
+      const node = live();
+      if (!node || node.isGroup) return;
+      if (!node.visible) { setStatus(t("st.hiddenNoDraw")); return; }
+      if (!node.mask) {
+        const r = layers.setMask(node.id, new Uint8Array(doc.width*doc.height).fill(255));
+        if (!r.ok) { setStatus(r.msg || t("mask.stale")); return; }
+      }
+      layers.setActive(node.id);
+      if (editMode.current() !== "brush" && editMode.current() !== "eraser") setTool("brush");
+      maskContext.input.setMaskTarget(node);
+      layersUi.menuId = null;
+      renderLayersPanel();
+      board.invalidateAll();
+    }
     const modeBadge = computed(() => modeInitial(snap().mode));
     const opacityPct = computed(() => Math.round(snap().opacity * 100));
     const badgeTitle = computed(() => t("lp.badge", { o: Math.round(snap().opacity * 100), m: LAYER_MODE_LABEL[snap().mode] || snap().mode }));
 
     // 行 click = setActive（v154：切层时收起非选中层的折叠区）
     function onRowClick() {
+      maskContext.input.setMaskTarget(null);
       if (layersUi.expandedId !== snap().id) layersUi.expandedId = null;
       layersUi.menuId = null;
       layers.setActive(snap().id);
@@ -513,6 +579,7 @@ const LayerRow = defineComponent({
     // ⋯ 菜单动作
     function act(a: string) {
       layersUi.menuId = null;
+      if (a === "paintMask") { editMask(); return; }
       if (a === "loadMaskSelection") {
         const node = live();
         if (node && !node.isGroup) loadLayerMaskSelection(maskContext, node);
@@ -521,7 +588,7 @@ const LayerRow = defineComponent({
       // v0.5.38（user 拍板）：决定性图层动作先 apply 悬着的 transient（变换/调整）——
       //   onToolSwitch:"apply" 只盖切工具路径，面板动作绕过它曾致「导入剪贴板浮层未 apply 就点向下合并
       //   → 变换丢失」。rename 是纯 UI 不 settle（免惊讶）。
-      if (a !== "rename") _settlePendingTransient();
+      if (a !== "rename" && !_settlePendingTransient()) return;
       if (a === "rename") {
         layersUi.renameId = snap().id;
         nextTick(() => {
@@ -583,7 +650,7 @@ const LayerRow = defineComponent({
       lockAlpha: t("lp.lockAlpha"), clip: t("lp.clip"), clipGroup: t("lp.clipGroup"), refLayer: t("lp.refLayer"),
       mergeDown: t("lp.mergeDown"), clearContent: t("lp.clearContent"), delGroup: t("lp.delGroup"), del: t("lp.del"),
       explodeColors: t("lp.explodeColors"),
-      grayMask: t("lp.grayMask"),
+      grayMask: t("lp.grayMask"), paintMask:t("mask.paint"), paintImage:t("mask.image"), addMask:t("mask.add"),
       loadMaskSelection: t("mask.loadSelection"),
       opa: t("lp.opa"), mode: t("lp.mode"),
       on: t("common.on"), off: t("common.off"),
@@ -591,7 +658,7 @@ const LayerRow = defineComponent({
     return {
       modeBadge, opacityPct, badgeTitle, layersUi, railPad, modeOptions, L,
       EYE_OPEN, EYE_OFF, FOLDER_OPEN, FOLDER_CLOSED, LAYER_MODE_LABEL,
-      onRowClick, onNameClick, onRenameCommit, onRenameKey,
+      onRowClick, onNameClick, onRenameCommit, onRenameKey, artThumb, maskThumb, editMask,
       toggleBadge, toggleMenu, vis, toggleCollapse, menuBtn, menuEl,
       opaInput, opaCommit, modeBtn, badgeBtn, adjEl, act, moveBtn,
       toggleClip, toggleRef, toggleLock,
@@ -615,6 +682,7 @@ const LayersPanel = defineComponent({
       void docVersion.value;   // 依赖跨切面信号：bumpDoc() 即重算
       const out: LayerRowData[] = [];
       const activeId = doc.activeId;
+      const maskTarget = maskContext.input.maskTarget();
       const totalLeaves = countViewLeaves(doc.layers);
       // 全部组（id+name+node ref）：给「移入组」列表用。算一次，每行再按「非自身/非后代/非当前父」过滤。
       const allGroups: LayerNode[] = [];
@@ -637,7 +705,7 @@ const LayersPanel = defineComponent({
             canDel: n.isGroup || totalLeaves > 1,
             canMoveOut: depth > 0,                                       // 在组内 → 可移出
             moveTargets,                                                 // 可移入的已有组（high：把外面的层加入已知组）
-            layer: { id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: (n as ViewLeaf).lockAlpha, isGroup: !!n.isGroup, hasMask: !n.isGroup && !!n.mask },
+            layer: { id: n.id, name: n.name, visible: n.visible, opacity: n.opacity, mode: n.mode, clippingMask: n.clippingMask, lockAlpha: (n as ViewLeaf).lockAlpha, isGroup: !!n.isGroup, hasMask: !n.isGroup && !!n.mask, editingMask:n === maskTarget },
           };
           if (n.isGroup) {
             const collapsed = layersUi.collapsedIds.has(n.id);
@@ -671,7 +739,7 @@ let editMode: AppContext["editMode"];
 // v0.5.38：决定性动作前把悬着的 transient（transform/crop/adjust）按 apply 收口（user 拍板：
 //   interruption behavior = apply——"填好了就是填好了"同族直觉；abort 只属于显式 ✗/Esc/ctrl-z）。
 function _settlePendingTransient() {
-  if (editMode.hasPendingTransient()) editMode.applyPendingTransient();
+  return editMode.applyPendingTransient() !== false;
 }
 
 // 把图层列表的 max-height 钉到「列表顶 → 视口底」可用空间，列表内部 overflow 滚动。
@@ -709,6 +777,7 @@ function _clampListHeight() {
 // 容器内，由 docVersion watch 驱动（取代旧 renderLayersPanel 末尾的命令式赋值）。
 let _lastActiveForAdjust: number | null = null;   // 换活动层 → 调整弹层自动关（2026-09-11 user）
 function _syncChrome() {
+  syncMaskTarget();
   if (doc.activeId !== _lastActiveForAdjust) { _lastActiveForAdjust = doc.activeId; if (layersUi.expandedId != null) layersUi.expandedId = null; }
   const max = doc.maxLayers;
   const leaves = countViewLeaves(doc.layers);
@@ -771,6 +840,15 @@ export function initLayersPanel(ctx: AppContext) {
   maskContext = ctx;
   ({ doc, board, history, setStatus, layers, editMode, afterDocChange: _afterDocChange } = ctx);
 
+  document.getElementById("maskPaintExit")?.addEventListener("click", () => {
+    ctx.input.setMaskTarget(null);
+    renderLayersPanel();
+  });
+  window.addEventListener("wp:modechange", () => {
+    if (!ctx.input.maskTarget()) return;
+    if (!["brush", "eraser", "picker", "hand"].includes(editMode.current())) ctx.input.setMaskTarget(null);
+    renderLayersPanel();
+  });
   initExplodeSheet(ctx);   // 按颜色拆分 sheet（⋯ 菜单入口在 LayerRow 模板）
 
   // 挂 Vue 应用到图层列表容器（旧 renderLayersPanel 渲染进的 #layersList）。
@@ -827,7 +905,7 @@ export function initLayersPanel(ctx: AppContext) {
     },
     transient: { keepDuring: ["transform", "adjust-color"] },   // v116 白名单同款：transform 要切活动层、调色要看图层；crop 藏
     onOpenChange: (open) => els.layersBtn.setAttribute("aria-pressed", open ? "true" : "false"),
-    fallbackSize: { w: 264, h: 240 },
+    fallbackSize: { w: 296, h: 240 },
   });
   // 面板开关 + 位置随文档走：doc 的 desk 加载/重置后由 session-state 派发 wp:applyEditorState，据此应用到 DOM。
   window.addEventListener("wp:applyEditorState", () => applyLayersPanelFromEditorState());
@@ -842,7 +920,7 @@ export function initLayersPanel(ctx: AppContext) {
     e.stopPropagation();
     if (addPopup) toggleAdoptedPopup(addPopup, { anchor: els.layerAddBtn, align: "left", offsetY: 6, mountToBody: true, band: "menu" });
   });
-  document.getElementById("layerAddNewBtn")?.addEventListener("click", () => { closeAddPopup(); _settlePendingTransient(); _addEmptyLayer(); });
+  document.getElementById("layerAddNewBtn")?.addEventListener("click", () => { closeAddPopup(); if (!_settlePendingTransient()) return; _addEmptyLayer(); });
   document.getElementById("layerAddTextBtn")?.addEventListener("click", () => { closeAddPopup(); openTextLayer(ctx); });
   document.getElementById("layerAddGroupBtn")?.addEventListener("click", () => { closeAddPopup(); _addEmptyGroup(); });
   // 导入文件/剪贴板：实际逻辑由 import-image.ts 接线，这里只负责收起菜单。
@@ -850,7 +928,7 @@ export function initLayersPanel(ctx: AppContext) {
   document.getElementById("layerImportClipboardBtn")?.addEventListener("click", closeAddPopup);
   document.getElementById("layerImportCloudBtn")?.addEventListener("click", closeAddPopup);
   // #25：盖印全部为新层（置顶 + 其他层自动隐藏）
-  document.getElementById("layerStampAllBtn")?.addEventListener("click", () => { closeAddPopup(); _settlePendingTransient(); _stampAllToNewLayer(); });
+  document.getElementById("layerStampAllBtn")?.addEventListener("click", () => { closeAddPopup(); if (!_settlePendingTransient()) return; _stampAllToNewLayer(); });
   // （＋ 菜单外点关 2026-09-02 C1 归 popup-menu）
 
   document.getElementById("layerMoveUpBtn")?.addEventListener("click", () => {
@@ -862,7 +940,7 @@ export function initLayersPanel(ctx: AppContext) {
   // v0.7.12 底栏向下合并：与 ⋯ 菜单同一 caller（先 settle 悬着的 transient，同菜单纪律）。
   document.getElementById("layerMergeDownBtn")?.addEventListener("click", () => {
     if (!doc.activeLayer || !_canMergeDownActive()) return;
-    _settlePendingTransient();
+    if (!_settlePendingTransient()) return;
     _mergeDownLayer(doc.activeLayer);
   });
   document.getElementById("layerDeleteBtn")?.addEventListener("click", (e) => {

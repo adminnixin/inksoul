@@ -6,12 +6,12 @@ import { hash, decode, preview, merged, copper, openMaskProject, snapshotOra, do
 
 const root = resolve(import.meta.dirname, '../../..');
 const cases = {
-  move: {stage:'m4-4', input:'m4-3/ginkgo-selection.ora', basename:'ginkgo-moved', oldBuild:'7cb3144f9e19', sha:'359303850c27ada848f2b98ee6ee2bf8257464fcfa2d2568b11f1d8e8e464b8f'},
-  '--rotate90': {button:'#lassoRotate90Btn', stage:'m4-5', input:'m4-4/ginkgo-moved.ora', basename:'ginkgo-rotated', oldBuild:'6afafc70d383', sha:'7dc1cc08e8905dcf16e883d320d11b085c77cbd4d478023f70193deeb59bf886'},
-  '--flip-horizontal': {button:'#lassoFlipHBtn', stage:'m4-6', input:'m4-5/ginkgo-rotated.ora', basename:'ginkgo-flipped', oldBuild:'e3777d1a92b6', sha:'ce9cc876081c04867fae81eba8277d56b2b8b320d25b2b20bf560b47431cb9d7'},
-  '--flip-vertical': {button:'#lassoFlipVBtn', stage:'m4-7', input:'m4-6/ginkgo-flipped.ora', basename:'ginkgo-flipped-vertical', sha:'72dbddb9158cba78441d999525ea762419a0b7a22ff3cab9ec6ede9edb1e9d30'},
-  '--rotate90-cw': {button:'#lassoRotate90CWBtn', stage:'m4-8', input:'m4-7/ginkgo-flipped-vertical.ora', basename:'ginkgo-rotated-cw', sha:'417fe4761949c12b10fe8947a39784c0efec64bfa9e5b5c7119c42f9de7ecf55'},
-  '--rotate180': {button:'#lassoRotate180Btn', stage:'m4-9', input:'m4-8/ginkgo-rotated-cw.ora', basename:'ginkgo-rotated-180', sha:'450f524bcd87ad5e27e8164a794f701f97c3f16751df4641e71e640a3916c891'},
+  move: {stage:'m4-4', input:'ginkgo-selection.ora', basename:'ginkgo-moved', oldBuild:'7cb3144f9e19', sha:'359303850c27ada848f2b98ee6ee2bf8257464fcfa2d2568b11f1d8e8e464b8f'},
+  '--rotate90': {button:'#lassoRotate90Btn', stage:'m4-5', input:'ginkgo-moved.ora', basename:'ginkgo-rotated', oldBuild:'6afafc70d383', sha:'7dc1cc08e8905dcf16e883d320d11b085c77cbd4d478023f70193deeb59bf886'},
+  '--flip-horizontal': {button:'#lassoFlipHBtn', stage:'m4-6', input:'ginkgo-rotated.ora', basename:'ginkgo-flipped', oldBuild:'e3777d1a92b6', sha:'ce9cc876081c04867fae81eba8277d56b2b8b320d25b2b20bf560b47431cb9d7'},
+  '--flip-vertical': {button:'#lassoFlipVBtn', stage:'m4-7', input:'ginkgo-flipped.ora', basename:'ginkgo-flipped-vertical', sha:'72dbddb9158cba78441d999525ea762419a0b7a22ff3cab9ec6ede9edb1e9d30'},
+  '--rotate90-cw': {button:'#lassoRotate90CWBtn', stage:'m4-8', input:'ginkgo-flipped-vertical.ora', basename:'ginkgo-rotated-cw', sha:'417fe4761949c12b10fe8947a39784c0efec64bfa9e5b5c7119c42f9de7ecf55'},
+  '--rotate180': {button:'#lassoRotate180Btn', stage:'m4-9', input:'ginkgo-rotated-cw.ora', basename:'ginkgo-rotated-180', sha:'450f524bcd87ad5e27e8164a794f701f97c3f16751df4641e71e640a3916c891'},
 };
 const flags = process.argv.slice(2).filter(arg => arg !== '--check-old-build');
 assert(flags.length <= 1 && (!flags.length || Object.hasOwn(cases, flags[0])), 'choose one known transform per replay');
@@ -21,7 +21,7 @@ const horizontal = operation === '--flip-horizontal', vertical = operation === '
 const halfTurn = operation === '--rotate180';
 const flip = horizontal || vertical, rotate = clockwise || halfTurn || operation === '--rotate90';
 assert(oldBuild || !process.argv.includes('--check-old-build'), 'no old-build baseline for this command');
-const source = resolve(root, 'artifacts', input);
+const source = resolve(import.meta.dirname, '../fixtures/inksoul', input);
 const out = resolve(process.env.QA_OUT || resolve(root, '.cache', stage + '-replay'));
 await mkdir(out, { recursive: true });
 const original = await readFile(source), sourceSha256 = hash(original);

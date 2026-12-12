@@ -24,9 +24,15 @@ function updateDesktopFileStatus(home: Readonly<DocHome> | null) {
   }
   const file = home?.kind === "file" ? home : null;
   const state = session.saving ? "saving" : file?.handle.readOnly ? "readOnly" : session.dirty || !file ? "unsaved" : "saved";
-  label.textContent = `${file?.fileName ?? tLatin("desktop.untitled")} · ${tLatin(`desktop.${state}`)}`;
-  label.title = file?.handle.path ?? label.textContent;
+  const capacity = session.projectCapacity;
+  const name = file?.fileName ?? tLatin("desktop.untitled");
+  const short = capacity?.close ? ` · ${capacity.stale ? "≈" : ""}${capacity.used}/256 MiB` : "";
+  label.textContent = capacity?.close
+    ? `${tLatin(`desktop.${state}`)}${short} · ${name}` : `${name} · ${tLatin(`desktop.${state}`)}`;
+  label.title = [file?.handle.path ?? name, capacity && tLatin("desktop.lastEncoded", {used:capacity.used,left:capacity.left}),
+    capacity?.over && tLatin("file.native.over")].filter(Boolean).join("\n");
   label.dataset.fileState = state;
+  label.dataset.capacity = capacity?.over ? "over" : capacity?.close ? "near" : "ok";
 }
 
 // 较新 app 写的画、还没确认覆盖 → 顶栏红边常驻（通知条可被关掉，这条不会）；确认或换画即撤。
@@ -88,6 +94,12 @@ export function updateSaveStatus() {
     els.topSaveBtn.dataset.state = "none";
     els.topSaveBtn.innerHTML = ICON_DISK;
     els.topSaveBtn.title = tLatin("save.none");
+    return;
+  }
+  if (home.kind !== "gallery" && session.saving) {
+    els.topSaveBtn.dataset.state = "saving";
+    els.topSaveBtn.innerHTML = ICON_DISK;
+    els.topSaveBtn.title = tLatin("save.saving", { name: home.kind === "file" ? home.fileName : tLatin("nd.untitled") });
     return;
   }
   switch (home.kind) {

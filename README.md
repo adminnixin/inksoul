@@ -1,11 +1,13 @@
 # InkSoul 墨魂
 
-InkSoul 是一个基于 [WeebPaint](https://github.com/fangzhangmnm/weebpaint) 的绘画应用，提供简体中文界面、Web 预览和 Windows 桌面版。当前源码版本为 **0.11.0**。
+InkSoul 是一个基于 [WeebPaint](https://github.com/fangzhangmnm/weebpaint) 的绘画应用，提供简体中文界面、Web 预览和 Windows 桌面版。当前源码版本为 **0.12.0**。
 
-- **笔刷** · 20 支内置绘画笔，包括铅笔、水彩和扁笔。支持可调压感、倾斜和笔杆旋转，数据由设备提供。鼠标可开启速度压感。
-- **图层** · 支持图层组、剪贴、灰度蒙版、选区、色阶和基础图层变换。可把文字落款插入独立栅格层。
-- **文件** · 用 OpenRaster（.ora）保存分层画作，支持密码加密、兼容 PSD 和 A4 PDF 导出。Windows 版提供系统文件对话框、异常退出恢复和未保存退出提示。
-- **生成式 AI** · Windows 版可使用自备的 OpenAI API 密钥生成图像，再插入为新图层。密钥由 Windows 凭据管理器保存。绘画功能可以独立使用。
+- **笔刷** · 笔架用实际笔迹展示 20 支内置绘画笔。试画时可对照原始压力、送入笔刷的压力、倾斜和笔杆旋转。数据由设备提供。
+- **图层** · 点击图层旁的黑白蒙版缩略图即可在画布直接绘制。画笔隐藏，橡皮恢复。整层和整组变换默认联动蒙版，可解除联动。
+- **文件** · 分层原稿保存为 ORA 或加密工程。墨魂灰度蒙版使用私有扩展，其他应用可能忽略。PSD 只支持导出，文字为栅格层。另支持 PNG、JPEG 和 A4 PDF 等成图输出。
+- **生成式 AI** · Windows 版默认关闭。自行启用并配置 OpenAI API 密钥后，可生成新图层或圈选局部重绘。局部发送前会预览实际图片和蒙版。即使原稿已加密，确认后发送的预览内容也是明文。请求可能计费，密钥由 Windows 凭据管理器保存。离线绘画无需密钥。
+
+[0.12.0 使用与验收说明](docs/INKSOUL_0_12_VALIDATION.md)列出了保存、恢复、撤销、联动变换和设备验证范围。
 
 ## 运行 Web 版
 
@@ -35,10 +37,14 @@ npm run dev
 
 ## 测试与源码
 
-在 `app/` 下可运行 `npm test`、`npm run test:kernel` 和 `npm run test:roundtrip`。如需在浏览器验证 WebGL，用 `npm run qa:build` 构建测试页，再以 `npm run dev:qa` 启动预览并打开 [WebGL 检查页](http://127.0.0.1:4317/.qa/gl-smoke.html)。
+在 `app/` 下执行 `npm run build`，再运行 `npm run test:fixtures`、`npm run test:kernel` 和 `npm run test:full`。集成检查使用锁文件内的 esbuild 和本机 Edge。
+
+- `npm run test:web:core` 自动启动本地测试服务，复核保存、蒙版、变换、笔刷和模拟生成。完整 `npm run test:web` 还需要 [Python 依赖](app/test/inksoul-qa/requirements.txt)和 Poppler 的 `pdftoppm`。
+- `npm run test:web:release` 检查普通页面无测试探针并复测加密工程。图形检查页可通过 `npm run qa:build` 与 `npm run dev:qa` 在[本地查看](http://127.0.0.1:4317/.qa/gl-smoke.html)。
+- `npm run desktop:build` 对应 `npm run test:desktop:release`。深层桌面检查使用单独的 `npm run desktop:build:qa` 和 `npm run test:desktop`，详见版本验收说明。
 
 - [实施计划](docs/IMPLEMENTATION_PLAN.md)和[源码来源](docs/UPSTREAM.md)
-- [Windows 0.11.0 验收记录](docs/M1_5_VALIDATION.md)和[高漫 M6 实体数位板验收记录](docs/M3_TABLET_VALIDATION.md)
+- [Windows 历史安装验收记录](docs/M1_5_VALIDATION.md)和[高漫 M6 实体数位板验收记录](docs/M3_TABLET_VALIDATION.md)
 - [第三方组件说明](docs/THIRD_PARTY.md)
 
 历史验收记录中的安装包、试画和截图路径指向开发时保存在本地的文件。

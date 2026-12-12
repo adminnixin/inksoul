@@ -188,6 +188,8 @@ export class LassoEngine {
   }
   setSampleMode(m: string) { this._ft.setSampleMode(m); }
   getSampleMode() { return this._ft.getSampleMode(); }
+  getMaskLink() { return this._ft.getMaskLink(); }
+  toggleMaskLink() { this._ft.toggleMaskLink(); }
   setConstrainSquare(on: unknown) { this._constrainSquare = !!on; this.onChange(); }
   getConstrainSquare() { return this._constrainSquare; }
 
@@ -541,6 +543,7 @@ export class LassoEngine {
   // GPU 烤定 fn 注入（app: () => board.glWarpBakeFn()）；commit/stamp 落层时 warp 走 GPU。lasso 仍 GL-blind。
   _warpBakeProvider: (() => WarpBakeFn | null) | null = null;
   setWarpBakeProvider(fn: (() => WarpBakeFn | null) | null) { this._warpBakeProvider = fn; }
+  setHandleVisibility(fn: (p: Point) => boolean) { this._ft.canPlaceHandle = fn; }
   stamp() { return this._ft.stamp(this._warpBakeProvider?.() ?? null); }
   // v0.9.28 只读烤制（Ctrl+C 复制浮层）：当前浮层烤成透明底字节（doc 坐标 rect），零副作用
   //   （不落层不进栈）。非刚体且 GL 不可用 → null（调用方明确 toast）。
@@ -550,14 +553,14 @@ export class LassoEngine {
   commit(): boolean {
     const wasActive = this._ft.isActive();
     const ok = this._ft.commit(this._warpBakeProvider?.() ?? null);
-    if (wasActive) this._state = "idle";
+    if (wasActive && ok) this._state = "idle";
     return ok;
   }
   // reject：identity 写回 operator（非 undo；stamp 保留）。返回是否真回滚了。
   cancel(): boolean {
     const wasActive = this._ft.isActive();
     const ok = this._ft.cancel();
-    if (wasActive) this._state = "idle";
+    if (wasActive && ok) this._state = "idle";
     return ok;
   }
 

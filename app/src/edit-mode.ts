@@ -32,8 +32,9 @@ interface Cap {
 
 // 进 transient 时携带的 apply/abort 闭包。
 interface TransientHooks {
-  apply: (() => void) | null;
-  abort: (() => void) | null;
+  // Returning false keeps this interaction active (e.g. failed GPU readback).
+  apply: (() => unknown) | null;
+  abort: (() => unknown) | null;
 }
 
 // 能力表 = 纯数据，一张 flat enum。新增滤镜/笔刷 effect = payload，不动此表（见 docs 两个 payload 家族）。
@@ -97,7 +98,7 @@ export class EditMode {
   // 切工具 = 用户决定性动作。transient 期间按该 transient 的 onToolSwitch 语义 apply/cancel 它，再进点的工具。
   setTool(tool: string) {
     if (this.isTransient()) {
-      this._clearTransient(this._cap().onToolSwitch === "cancel" ? "abort" : "apply");
+      if (!this._clearTransient(this._cap().onToolSwitch === "cancel" ? "abort" : "apply")) return;
       this._current = tool; this._returnTool = tool; this._emit();
       return;
     }
@@ -109,7 +110,7 @@ export class EditMode {
   // 进 transform/crop/adjust。_returnTool 只从持久 mode 捕获（transient→transient 先 apply 旧的，不覆盖）。
   enterTransient(name: string, { apply = null, abort = null }: Partial<TransientHooks> = {}) {
     if (!this.isTransient()) this._returnTool = this._current;
-    this._clearTransient("apply");      // silent；下面统一 emit 一次
+    if (this.isTransient() && !this._clearTransient("apply")) return;      // silent；下面统一 emit 一次
     this._current = name;
     this._transient = { apply, abort };
     this._emit();
@@ -126,7 +127,7 @@ export class EditMode {
   applyPendingTransient() {
     if (!this.isTransient()) return;
     const target = this._targetTool();
-    this._clearTransient("apply");
+    if (!this._clearTransient("apply")) return false;
     this._current = target;
     this._emit();
   }
@@ -134,7 +135,7 @@ export class EditMode {
   abortTransient() {
     if (!this.isTransient()) return;
     const target = this._targetTool();
-    this._clearTransient("abort");
+    if (!this._clearTransient("abort")) return;
     this._current = target;
     this._emit();
   }
@@ -146,9 +147,11 @@ export class EditMode {
     const t = this._transient;
     if (!t) return false;
     this._transient = null;
-    try { (action === "abort" ? t.abort : t.apply)?.(); }
-    catch (e) { reportError(new Error(`[edit-mode] transient ${action} failed: ` + String(e)), "log"); }
-    return true;
+    try {
+      if ((action === "abort" ? t.abort : t.apply)?.() !== false) return true;
+    } catch (e) { reportError(new Error(`[edit-mode] transient ${action} failed: ` + String(e)), "log"); }
+    this._transient = t;
+    return false;
   }
 
   // 每次状态变 → emit。UI 监听重新派生：工具按钮高亮(current)、slider 禁用(!canDraw/!allowsColor)、cursor。

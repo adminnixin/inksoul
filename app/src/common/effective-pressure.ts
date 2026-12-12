@@ -86,3 +86,15 @@ export function movingPointerPressure(
     ? rec.mouseSpeedPressure.sample(ev.clientX, ev.clientY, ev.timeStamp)
     : effectivePressure(rec, ev.pointerType, ev.pressure, fallback, alpha);
 }
+
+/** Stationary pen packets can carry pressure even when XY has not changed.
+ * Keep the input filter current without emitting a duplicate stamp. A mouse
+ * pause must not re-anchor its speed curve. */
+export function strokeSamplePressure(
+  rec: Parameters<typeof movingPointerPressure>[0],
+  ev: Parameters<typeof movingPointerPressure>[1],
+  fallback: number, alpha: number, stationary: boolean,
+): number | null {
+  if (stationary && (ev.pointerType !== "pen" || !(ev.pressure > 0 || fallback > 0))) return null;
+  return movingPointerPressure(rec, ev, fallback, alpha);
+}
