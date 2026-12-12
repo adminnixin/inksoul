@@ -11,7 +11,7 @@ const out = resolve(process.env.QA_OUT || resolve(root, '.cache/m4-13-replay'));
 await mkdir(out, { recursive: true });
 const sourceBytes = await readFile(source), sourceHash = hash(sourceBytes);
 assert.equal(sourceHash, 'a9dbf111588fe25a29a3baa883f05c32a3a87596f94d4712d5764baa6bde758d');
-const original = await decode(sourceBytes), baseComposite = await merged(sourceBytes);
+const original = await decode(sourceBytes), fixtureComposite = await merged(sourceBytes);
 const selection = copper(original).mask.map(value => value >= 128 ? 255 : 0);
 const finalParams = { black:42, gamma:0.78, white:238 };
 const ora = resolve(out, 'ginkgo-levels.ora'), png = resolve(out, 'ginkgo-levels.png'), psd = resolve(out, 'ginkgo-levels.psd');
@@ -98,8 +98,16 @@ async function checkChart(expected, scope, log = false) {
 try {
   page = await openMaskProject(browser, source, errors);
   await row('铜色').locator('.layer-name').click();
-  const before = await decode(await snapshotOra(page)), base = summarize(before);
+  const initial = await snapshotOra(page);
+  const before = await decode(initial), base = summarize(before);
   assert.deepEqual(base.nodes, summarize(original).nodes);
+  // The archived preview was composited on a different GPU. SwiftShader can
+  // round a channel differently before any edits. Check that separately, then
+  // require exact outside-selection and undo bytes on the current renderer.
+  const baseComposite = await merged(initial);
+  const fixtureVsRenderer = difference(fixtureComposite, baseComposite);
+  assert(fixtureVsRenderer.maxChannel <= 1, 'Initial composite differs from the fixture by more than one channel level');
+  console.log('Initial composite vs archived preview', fixtureVsRenderer);
   const whole = reference(before, null, finalParams), chosen = reference(before, selection, finalParams);
   assert(chosen.changed > 0 && whole.changed > chosen.changed);
 
@@ -180,7 +188,7 @@ try {
   pass('The 360px-wide panel fits the viewport and accepts exact numeric input without horizontal scrolling');
   assert.deepEqual(errors, []); assert.equal(hash(await readFile(source)), sourceHash);
   const build = (await (await page.request.get(new URL('/dist/build-meta.json', page.url()).href)).json()).payloadHash;
-  await writeFile(resolve(out, 'workflow.json'), JSON.stringify({ browser:browser.version(), build, sourceSha256:sourceHash,
+  await writeFile(resolve(out, 'workflow.json'), JSON.stringify({ browser:browser.version(), build, sourceSha256:sourceHash, fixtureVsRenderer,
     width:before.width, height:before.height, target:copper(before).name, targetBounds:copper(before).pixels.rect, params:finalParams,
     wholeLayerNontransparent:whole.covered, selectedNontransparent:chosen.covered, selectedTotal:selection.reduce((sum,value) => sum + Number(!!value),0),
     changedLayerPixels:chosen.changed, changedCompositePixels:compositeDelta.pixels, selectionSha256:hash(selection), neutralDisplay:neutral, previewVsCommit:screenDelta,
